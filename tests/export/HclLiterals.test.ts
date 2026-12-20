@@ -43,7 +43,7 @@ describe('literal policy data in Terraform exports', () => {
     expect(warnings.getWarnings()).toEqual([]);
   });
 
-  it('uses separate references for inherited global and scoped roles and their action groups', async () => {
+  it('resolves global and scoped inheritance and action groups separately', async () => {
     const permit = getMockPermit();
     const warnings = createWarningCollector();
     const resource = '9.invoice';
@@ -84,7 +84,7 @@ describe('literal policy data in Terraform exports', () => {
     expect(warnings.getWarnings()).toEqual([]);
   });
 
-  it('preserves nested conditions, control characters, template markers and attribute keys', async () => {
+  it('preserves nested condition values, template markers and attribute keys', async () => {
     const permit = getMockPermit();
     const warnings = createWarningCollector();
     const attribute = 'Region.NAME';
@@ -179,5 +179,43 @@ describe('literal policy data in Terraform exports', () => {
       expect(resolved).toContain(`permitio_relation.${label}.key`);
     }
     expect(warnings.getWarnings()).toEqual([]);
+  });
+  it('resolves parent set labels and reports unavailable references', async () => {
+    const permit = getMockPermit();
+    const warnings = createWarningCollector();
+    const base = {
+      type: 'resourceset',
+      name: 'Drafts',
+      resource_id: 'd',
+      conditions: { ok: true },
+    };
+    permit.api.resources.list.mockResolvedValue([{ key: 'document', id: 'd' }]);
+    permit.api.conditionSets.list.mockResolvedValue([
+      { ...base, key: 'child', parent_id: 'p' },
+      { ...base, key: 'top.level', id: 'p' },
+      { ...base, key: 'orphan', parent_id: 'gone' },
+      { ...base, key: 'unresolved', resource_id: 'gone' },
+    ]);
+    const sets = new ResourceSetGenerator(permit, warnings);
+    const hcl = await sets.generateHCL();
+    expect(hcl).toContain(`parent_id   = permitio_resource_set.${createSafeId('top.level')}.id`);
+    expect(sets.exportedKeys).toEqual(new Set(['top.level', 'child']));
+    expect(warnings.getWarnings()).toEqual([
+      'Cannot resolve the parent of set "orphan".',
+      'Cannot resolve the resource of set "unresolved".',
+    ]);
+  });
+
+  it('does not bind missing scoped parents to a global role of the same name', async () => {
+    const permit = getMockPermit();
+    const warnings = createWarningCollector();
+    permit.api.resources.list.mockResolvedValue([
+      { key: 'doc', roles: { custom: { key: 'custom', extends: ['admin'] } } },
+    ]);
+    const roles = await new RoleGenerator(permit, warnings).generateHCL();
+    expect(roles).not.toContain('permitio_role.admin');
+    expect(warnings.getWarnings()).toEqual([
+      'Cannot resolve inherited role "doc:admin" for "custom".',
+    ]);
   });
 });

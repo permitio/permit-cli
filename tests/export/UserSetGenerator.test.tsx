@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { UserSetGenerator } from '#src/lib/env/export/generators/UserSetGenerator';
-import type { WarningCollector } from '#src/lib/env/export/types';
+import { UserSetGenerator } from '#src/lib/env/export/generators/UserSetGenerator.js';
+import type { WarningCollector } from '#src/lib/env/export/types.js';
 
 describe('UserSetGenerator', () => {
   let warningCollector: WarningCollector;
@@ -15,9 +15,6 @@ describe('UserSetGenerator', () => {
       api: {
         conditionSets: {
           list: vi.fn(),
-        },
-        resources: {
-          get: vi.fn(),
         },
       },
     };
@@ -56,9 +53,6 @@ describe('UserSetGenerator', () => {
     ];
 
     mockPermit.api.conditionSets.list.mockResolvedValue(mockConditionSets);
-    mockPermit.api.resources.get.mockResolvedValue({
-      attributes: {},
-    });
 
     const generator = new UserSetGenerator(mockPermit, warningCollector);
     const result = await generator.generateHCL();
@@ -100,7 +94,6 @@ describe('UserSetGenerator', () => {
     ];
 
     mockPermit.api.conditionSets.list.mockResolvedValue(mockConditionSets);
-    mockPermit.api.resources.get.mockResolvedValue({ attributes: {} });
 
     const generator = new UserSetGenerator(mockPermit, warningCollector);
     await generator.generateHCL();
@@ -130,15 +123,6 @@ describe('UserSetGenerator', () => {
     ];
 
     mockPermit.api.conditionSets.list.mockResolvedValue(mockConditionSets);
-    mockPermit.api.resources.get.mockResolvedValue({
-      attributes: {
-        department: { type: 'string', description: 'User department' },
-        clearance_level: {
-          type: 'number',
-          description: 'User clearance level',
-        },
-      },
-    });
 
     const generator = new UserSetGenerator(mockPermit, warningCollector);
     const result = await generator.generateHCL();
@@ -164,12 +148,8 @@ describe('UserSetGenerator', () => {
 
     mockPermit.api.conditionSets.list.mockResolvedValue(mockConditionSets);
 
-    // Don't mock resources.get so setUserAttributes is used instead
-    mockPermit.api.resources.get.mockRejectedValue(new Error('Should use shared attributes'));
-
     const generator = new UserSetGenerator(mockPermit, warningCollector);
 
-    // Set shared attributes
     generator.setUserAttributes(new Set(['clearance_level']));
 
     const result = await generator.generateHCL();
@@ -200,13 +180,6 @@ describe('UserSetGenerator', () => {
     ];
 
     mockPermit.api.conditionSets.list.mockResolvedValue(mockConditionSets);
-    mockPermit.api.resources.get.mockResolvedValue({
-      attributes: {
-        department: { type: 'string', description: 'Department' },
-        level: { type: 'number', description: 'Level' },
-        role: { type: 'string', description: 'Role' },
-      },
-    });
 
     const generator = new UserSetGenerator(mockPermit, warningCollector);
     const result = await generator.generateHCL();
@@ -233,7 +206,6 @@ describe('UserSetGenerator', () => {
     ];
 
     mockPermit.api.conditionSets.list.mockResolvedValue(mockConditionSets);
-    mockPermit.api.resources.get.mockResolvedValue({ attributes: {} });
 
     const generator = new UserSetGenerator(mockPermit, warningCollector);
     const result = await generator.generateHCL();
