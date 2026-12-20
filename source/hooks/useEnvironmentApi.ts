@@ -24,14 +24,23 @@ export const useEnvironmentApi = () => {
   const { authenticatedApiClient, unAuthenticatedApiClient } = useClient();
 
   const getEnvironments = useCallback(
-    async (project_id: string, accessToken?: string, cookie?: string | null) =>
-      accessToken || cookie
-        ? await unAuthenticatedApiClient(accessToken, cookie).GET(`/v2/projects/{proj_id}/envs`, {
-            proj_id: project_id,
-          })
-        : await authenticatedApiClient().GET(`/v2/projects/{proj_id}/envs`, {
-            proj_id: project_id,
-          }),
+    async (
+      project_id: string,
+      accessToken?: string,
+      cookie?: string | null,
+      page?: { page: number; per_page: number },
+    ) => {
+      const client =
+        accessToken || cookie
+          ? unAuthenticatedApiClient(accessToken, cookie)
+          : authenticatedApiClient();
+      return await client.GET(
+        '/v2/projects/{proj_id}/envs',
+        { proj_id: project_id },
+        undefined,
+        page,
+      );
+    },
     [authenticatedApiClient, unAuthenticatedApiClient],
   );
 
