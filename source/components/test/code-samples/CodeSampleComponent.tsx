@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Text } from 'ink';
+import { Text, useStdout } from 'ink';
 import {
   generateJestSample,
   generatePytestSample,
@@ -22,18 +22,20 @@ interface Props {
 }
 
 export function CodeSampleComponent({ framework, configPath, path, pdpUrl }: Props) {
+  const { write } = useStdout();
   const code = generators[framework](pdpUrl, configPath);
   const [result, setResult] = useState<Awaited<ReturnType<typeof saveFile>>>();
 
   useEffect(() => {
     if (path) void saveFile(path, code).then(setResult);
-  }, [code, path]);
+    else write(`${code}\n`);
+  }, [code, path, write]);
 
   useEffect(() => {
     if (!path || result) process.exitCode = result?.error ? 1 : 0;
   }, [path, result]);
 
-  if (!path) return <Text>{code}</Text>;
+  if (!path) return null;
   if (result?.error) return <Text color="red">{result.error}</Text>;
   if (result) return <Text>Code sample saved to {path}</Text>;
 
