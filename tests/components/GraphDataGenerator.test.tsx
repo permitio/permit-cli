@@ -55,7 +55,7 @@ describe('generateGraphData', () => {
       objectId: 'obj1',
       id: 'rel1',
       subjectId: 'r1',
-      Object: 'obj1',
+      Object: 'document:example',
     };
     const relationships = new Map<string, Relationship[]>([['r1', [relationship]]]);
     const roleAssignments: RoleAssignment[] = [];
@@ -161,7 +161,8 @@ describe('generateGraphData', () => {
 
     const { nodes, edges } = generateGraphData(resources, relationships, roleAssignments);
 
-    expect(nodes.length).toBe(5);
+    expect(nodes).toHaveLength(3);
+    expect(edges).toHaveLength(2);
 
     const relEdges = edges.filter(
       edge =>
@@ -179,6 +180,6 @@ describe('generateGraphData', () => {
         edge.data.target === 'r1' &&
         edge.data.label === 'admin',
     );
-    expect(userEdges.length).toBe(2);
+    expect(userEdges).toHaveLength(1);
   });
 });

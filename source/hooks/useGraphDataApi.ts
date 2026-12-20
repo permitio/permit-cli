@@ -17,10 +17,8 @@ interface RoleAssignment {
 
 interface Relationship {
   label: string;
-  id: string;
   subjectId: string;
   objectId: string;
-  Object: string;
 }
 
 interface APIResourceInstanceRole {
@@ -129,9 +127,7 @@ export const useGraphDataApi = () => {
               return {
                 label: relationLabel,
                 objectId: matchedLabel || relation.object,
-                Object: relation.object,
                 subjectId: matchedSubjectId || relation.subject,
-                id: resource.id,
               };
             },
           );
@@ -142,7 +138,6 @@ export const useGraphDataApi = () => {
         currentPage = 1;
         hasMoreData = true;
 
-        // Fetch user data with role assignments with pagination
         // Fetch user data with role assignments with pagination
         while (hasMoreData) {
           // IMPORTANT: Pass the path values separately and the query parameters in the fourth parameter.
@@ -214,20 +209,7 @@ export const useGraphDataApi = () => {
 
         // Generate graph data
         const graphData = generateGraphData(allResourcesData, relationsMap, allRoleAssignmentsData);
-        const updatedGraphData = {
-          ...graphData,
-          edges: (
-            graphData.edges as {
-              data: { source: string; target: string; label: string };
-              classes?: string;
-            }[]
-          ).map(edge => ({
-            ...edge,
-            classes: edge.classes || '',
-          })),
-        };
-
-        return { data: updatedGraphData, error: null };
+        return { data: graphData, error: null };
       } catch (error) {
         console.error('Error fetching graph data:', error);
         return {

@@ -39,7 +39,7 @@ export default function Graph() {
           setLoading(false);
           return;
         }
-        saveHTMLGraph(graphData);
+        await saveHTMLGraph(graphData);
         setLoading(false);
       } catch (error_) {
         console.error('Error fetching graph data:', error_);
