@@ -89,27 +89,120 @@ jobs:
           exit 1
 
   notify:
+    name: Announce the npm release in Slack
     needs: [build, publish]
     if: always() && github.repository == 'permitio/permit-cli'
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    permissions: {}
+    timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
-      - name: Report release outcome
+      # Even a tag rejected by the build can reach this job. Only run scripts from main.
+      - name: Checkout notification scripts
+        if: always()
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Set up Node
+        if: always()
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Post the release to Slack
+        id: post
+        if: always()
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_NAME: ${{ github.event.release.name }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+          SLACK_WEBHOOK_URL: ${{ secrets.PERMITIO_RND_SLACK_WEBHOOK_URL }}
+        run: node .github/scripts/release-slack.ts
+
+      # This fallback works even if checkout or Node failed.
+      - name: Post that the run failed
+        if: ${{ always() && steps.post.outcome != 'success' }}
+        shell: bash
         env:
           WEBHOOK: ${{ secrets.PERMITIO_RND_SLACK_WEBHOOK_URL }}
-          BUILD: ${{ needs.build.result }}
-          PUBLISH: ${{ needs.publish.result }}
-          DIST_TAG: ${{ github.event.release.prerelease && 'next' || 'latest' }}
+          SECRET_NAME: SLACK_WEBHOOK_URL
+          TITLE: ':x: Release alert: the release workflow failed'
+          DETAIL: >-
+            The release workflow for ${{ github.event.release.tag_name }} could not post its
+            result.
+          RESULT_OF: The npm publish job
+          RESULT: ${{ needs.publish.result }}
         run: |
-          if [[ -z "$WEBHOOK" ]]; then
-            echo "::notice::No notification webhook configured"
+          set -euo pipefail
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          webhook=""
+          read -r webhook <<<"${WEBHOOK}" || true
+          not_set="${SECRET_NAME} is not set, so Slack was not told that this run failed."
+          if [[ -z ${webhook} ]]; then
+            if [[ ${GITHUB_REPOSITORY} == "permitio/permit-cli" &&
+              ${GITHUB_EVENT_NAME} != pull_request* ]]; then
+              echo "::error title=Slack not configured::${not_set}"
+              exit 1
+            fi
+            echo "::notice title=Slack not configured::${not_set}"
             exit 0
           fi
-          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          text="Permit CLI release failed. Build $BUILD, npm publish $PUBLISH. $url"
-          if [[ "$BUILD" == success && "$PUBLISH" == success ]]; then
-            text="Published Permit CLI ($DIST_TAG). https://www.npmjs.com/package/@permitio/cli $url"
+          if [[ ! ${webhook} =~ ^https://hooks\.slack\.com/services/[A-Za-z0-9_/-]+$ ]]; then
+            not_slack="${SECRET_NAME} is not an https://hooks.slack.com/services/ URL."
+            echo "::error title=Slack post failed::${not_slack}"
+            exit 1
           fi
-          jq -n --arg text "$text" '{text: $text}' |
-            curl --fail --silent --show-error -H 'Content-Type: application/json' --data-binary @- "$WEBHOOK"
+          payload="${RUNNER_TEMP}/slack-run-failed.json"
+          detail=${DETAIL}
+          # RESULT_OF names a job or a step whose result, RESULT, the message gives in words.
+          if [[ -n ${RESULT_OF:-} ]]; then
+            case ${RESULT:-} in
+              success) ended="passed" ;;
+              failure) ended="failed" ;;
+              cancelled) ended="was cancelled" ;;
+              skipped) ended="did not run" ;;
+              *) ended="has no result" ;;
+            esac
+            detail="${detail} ${RESULT_OF} ${ended}."
+          fi
+          # DETAIL can hold a branch or tag. As escapeMrkdwn in slack.ts does, it is kept on one
+          # line, and can neither ping, link nor format itself. It is cut after escaping, to 1400
+          # characters, so it fits in Slack's 3000 even when each character is an emoji, which
+          # counts as two.
+          jq -n --arg title "${TITLE}" --arg detail "${detail}" --arg run "${run_url}" '
+            def inert:
+              gsub("[\t\n\r\u000b\u000c]+"; " ") | gsub("[[:cntrl:]]|\\p{Cf}"; "")
+              | gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;")
+              | gsub("@(?<m>channel|here|everyone)"; "@" + ([8203] | implode) + .m; "i")
+              | gsub("`"; [8217] | implode) | gsub("\\*"; [8727] | implode)
+              | gsub("_"; [65343] | implode) | gsub("~"; [65374] | implode);
+            def fit:
+              if length > 1400 then (.[:1399] | sub("&[a-z]*$"; "")) + ([8230] | implode)
+              else . end;
+            {
+              text: $title,
+              blocks: [
+                {type: "header", text: {type: "plain_text", text: $title, emoji: true}},
+                {type: "section",
+                  text: {type: "mrkdwn", verbatim: true, text: ($detail | inert | fit)}},
+                {type: "context",
+                  elements: [{type: "mrkdwn", verbatim: true, text: "<\($run)|View the run>"}]}
+              ],
+              unfurl_links: false,
+              unfurl_media: false
+            }' >"${payload}"
+          if ! curl --silent --show-error --fail --proto '=https' --max-time 10 --retry 2 \
+            --header 'Content-Type: application/json' --data-binary "@${payload}" \
+            "${webhook}" >/dev/null; then
+            refused="Slack did not take the message that this run failed."
+            echo "::error title=Slack post failed::${refused} Check the ${SECRET_NAME} secret."
+            exit 1
+          fi
+          echo "Posted that the run failed to Slack."

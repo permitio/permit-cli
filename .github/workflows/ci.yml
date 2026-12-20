@@ -84,10 +84,27 @@ jobs:
           fail-on-severity: high
           retry-on-snapshot-warnings: true
 
+  notifications:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm audit --audit-level=critical
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm exec tsc -p .github/scripts
+      - run: node --test .github/scripts/*.test.ts
+
   ci:
     name: CI
     if: always()
-    needs: [prek, test, security]
+    needs: [prek, test, security, notifications]
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions: {}
@@ -107,4 +124,5 @@ jobs:
           fi
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           jq -n --arg text "Permit CLI CI failed or was cancelled on main. $url" '{text: $text}' |
-            curl --fail --silent --show-error -H 'Content-Type: application/json' --data-binary @- "$WEBHOOK"
+            curl --fail-with-body --silent --show-error --max-time 10 \
+              -H 'Content-Type: application/json' --data-binary @- "$WEBHOOK"
