@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Text } from 'ink';
+import { Text, useApp } from 'ink';
 import { object, string } from 'zod';
 import type { infer as zInfer } from 'zod';
 import { option } from 'pastel';
@@ -63,13 +63,7 @@ export default function Login({ options: { apiKey, workspace, region }, loginSuc
   const [organization, setOrganization] = useState<string>('');
   const [environment, setEnvironment] = useState<string>('');
 
-  useEffect(() => {
-    if (retiredRegion) {
-      setTimeout(() => {
-        process.exit(1);
-      }, 100);
-    }
-  }, [retiredRegion]);
+  const { exit } = useApp();
 
   const onEnvironmentSelectSuccess = useCallback(
     async (
@@ -78,12 +72,13 @@ export default function Login({ options: { apiKey, workspace, region }, loginSuc
       selectedEnvironment: ActiveState,
       secret: string,
     ) => {
-      setOrganization(organisation.label);
-      setEnvironment(selectedEnvironment.label);
-      await saveAuthToken(secret);
-      // Save region to keystore after successful login. 'us' is the only
-      // Region, so this also replaces a retired region (e.g. 'eu') left in
-      // The keychain by an earlier login.
+      try {
+        await saveAuthToken(secret);
+      } catch {
+        setError('Failed to save the API key. Check your system keychain and retry login.');
+        return;
+      }
+      // Replace a retired region only after the new credential has been saved.
       try {
         await saveRegion('us');
       } catch (error_) {
@@ -96,6 +91,8 @@ export default function Login({ options: { apiKey, workspace, region }, loginSuc
         loginSuccess(organisation, project, selectedEnvironment, secret);
         return;
       }
+      setOrganization(organisation.label);
+      setEnvironment(selectedEnvironment.label);
       setState('done');
     },
     [loginSuccess],
@@ -109,12 +106,11 @@ export default function Login({ options: { apiKey, workspace, region }, loginSuc
     if (error === 'NO_ORGANIZATIONS') {
       setState('signup');
       setError(null);
-    } else if (error || state === 'done') {
-      setTimeout(() => {
-        process.exit(1);
-      }, 100);
+    } else if (retiredRegion || error || state === 'done') {
+      process.exitCode = retiredRegion || error ? 1 : 0;
+      exit();
     }
-  }, [error, state]);
+  }, [error, exit, retiredRegion, state]);
 
   const onLoginSuccess = useCallback((loginToken: string, loginCookie: string) => {
     setAccessToken(loginToken);
@@ -125,6 +121,8 @@ export default function Login({ options: { apiKey, workspace, region }, loginSuc
   if (retiredRegion) {
     return <Text>{EU_REGION_RETIRED_MESSAGE}</Text>;
   }
+
+  if (error) return <Text>{error}</Text>;
 
   return (
     <>
@@ -150,7 +148,6 @@ export default function Login({ options: { apiKey, workspace, region }, loginSuc
           Logged in to {organization} with selected environment as {environment}
         </Text>
       )}
-      {error && state !== 'signup' && <Text>{error}</Text>}
     </>
   );
 }

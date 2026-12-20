@@ -2,7 +2,6 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'ink-testing-library';
 import Login from '#src/commands/login';
-import delay from 'delay';
 import * as keytar from 'keytar';
 
 vi.mock('keytar', () => {
@@ -18,9 +17,9 @@ describe('Login Component with a retired region', () => {
   it('Should reject --region eu before any request', async () => {
     const { EU_REGION_RETIRED_MESSAGE } = await import('#src/config');
     globalThis.fetch = vi.fn();
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
+    const originalExitCode = process.exitCode;
     try {
-      const { lastFrame } = render(
+      const { frames } = render(
         <Login
           options={{
             apiKey: 'permit_key_'.concat('a'.repeat(96)),
@@ -28,15 +27,14 @@ describe('Login Component with a retired region', () => {
           }}
         />,
       );
-      await delay(200);
+      await vi.waitFor(() => expect(process.exitCode).toBe(1));
       const squash = (text: string | undefined) => (text ?? '').replaceAll(/\s+/gu, '');
-      expect(squash(lastFrame())).toContain(squash(EU_REGION_RETIRED_MESSAGE));
-      expect(lastFrame()).not.toContain('Logging in');
+      expect(squash(frames.join(''))).toContain(squash(EU_REGION_RETIRED_MESSAGE));
+      expect(frames.join('')).not.toContain('Logging in');
       expect(fetch).not.toHaveBeenCalled();
       expect(keytar.setPassword).not.toHaveBeenCalled();
-      expect(exitSpy).toHaveBeenCalledWith(1);
     } finally {
-      exitSpy.mockRestore();
+      process.exitCode = originalExitCode;
     }
   });
 });

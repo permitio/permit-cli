@@ -162,9 +162,13 @@ describe('Member Component', () => {
       ),
     });
 
-    const { lastFrame } = render(<Member options={{ apiKey: 'invalid_api_key' }} />);
-
-    await vi.waitFor(() => expect(lastFrame()).toMatch(/Invalid API Key/u));
-    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(1));
+    const originalExitCode = process.exitCode;
+    try {
+      const { frames } = render(<Member options={{ apiKey: 'invalid_api_key' }} />);
+      await vi.waitFor(() => expect(process.exitCode).toBe(1));
+      expect(frames.join('')).toContain('Invalid API Key');
+    } finally {
+      process.exitCode = originalExitCode;
+    }
   });
 });

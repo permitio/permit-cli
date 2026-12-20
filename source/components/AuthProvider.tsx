@@ -6,7 +6,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Newline, Text } from 'ink';
+import { Newline, Text, useApp } from 'ink';
 import { loadAuthToken, loadRegion } from '#src/lib/auth.js';
 import { RetiredRegionError } from '#src/config.js';
 import Login from '#src/commands/login.js';
@@ -89,12 +89,13 @@ export function AuthProvider({ children, permit_key: key, scope, skipLogin }: Au
   const [currentScope, setCurrentScope] = useState<ApiKeyScope | null | undefined>(null);
   const [keyCreated, setKeyCreated] = useState<boolean>(false);
 
-  // Handles all the error
+  const { exit } = useApp();
   useEffect(() => {
     if (error) {
-      process.exit(1);
+      process.exitCode = 1;
+      exit();
     }
-  }, [error]);
+  }, [error, exit]);
 
   useEffect(() => {
     if (state === 'skip-login') {
@@ -303,12 +304,14 @@ export function AuthProvider({ children, permit_key: key, scope, skipLogin }: Au
     setCookie(loginCookie);
   }, []);
 
+  if (error) return <Text>{error}</Text>;
+
   return (
     <>
       {state === 'loading' && <Text>Loading Token</Text>}
       {(state === 'organization' || state === 'project') && (
         <>
-          <LoginFlow onSuccess={onLoginSuccess} onError={setError} />
+          {!internalAuthToken && <LoginFlow onSuccess={onLoginSuccess} onError={setError} />}
           {internalAuthToken && cookie && !organization && (
             <SelectOrganization
               accessToken={internalAuthToken}
@@ -359,11 +362,10 @@ export function AuthProvider({ children, permit_key: key, scope, skipLogin }: Au
               scope: currentScope,
             }}
           >
-            {!loading && !error && children}
+            {!loading && children}
           </AuthContext.Provider>
         </>
       )}
-      {error && <Text>{error}</Text>}
     </>
   );
 }

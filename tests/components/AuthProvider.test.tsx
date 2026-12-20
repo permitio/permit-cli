@@ -2,7 +2,7 @@ import { setImmediate } from 'node:timers/promises';
 import React from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import { AuthProvider, useAuth } from '#src/components/AuthProvider.js';
-import { authCallbackServer, browserAuth, loadAuthToken } from '#src/lib/auth.js';
+import { browserAuth, loadAuthToken } from '#src/lib/auth.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Text } from 'ink';
 
@@ -16,7 +16,6 @@ vi.mock('#src/lib/auth.js', async () => {
     ...original,
     loadAuthToken: vi.fn(),
     browserAuth: vi.fn(),
-    authCallbackServer: vi.fn(),
   };
 });
 
@@ -95,8 +94,7 @@ describe('AuthProvider', () => {
 
   it('should display project if scope is project or greater', async () => {
     (loadAuthToken as any).mockRejectedValue(new Error('Failed to load token'));
-    vi.mocked(browserAuth).mockResolvedValue('verifier');
-    vi.mocked(authCallbackServer).mockResolvedValue('browser_token');
+    vi.mocked(browserAuth).mockResolvedValue('browser_token');
     vi.mocked(fetch)
       .mockResolvedValueOnce(Response.json({}, { headers: { 'Set-Cookie': 'cookie_value' } }))
       .mockResolvedValueOnce(
@@ -137,8 +135,7 @@ describe('AuthProvider', () => {
 
   it('should display project if scope is environment', async () => {
     (loadAuthToken as any).mockRejectedValue(new Error('Failed to load token'));
-    vi.mocked(browserAuth).mockResolvedValue('verifier');
-    vi.mocked(authCallbackServer).mockResolvedValue('browser_token');
+    vi.mocked(browserAuth).mockResolvedValue('browser_token');
 
     vi.mocked(fetch)
       .mockResolvedValueOnce(Response.json({}, { headers: { 'Set-Cookie': 'cookie_value' } }))
@@ -163,7 +160,7 @@ describe('AuthProvider', () => {
       )
       .mockResolvedValueOnce(
         Response.json({
-          secret: 'super-secret',
+          secret: demoPermitKey,
         }),
       )
       .mockResolvedValueOnce(

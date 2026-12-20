@@ -15,7 +15,6 @@ vi.mock('#src/lib/auth.js', async () => {
     ...original,
     loadAuthToken: vi.fn(),
     browserAuth: vi.fn(),
-    authCallbackServer: vi.fn(),
   };
 });
 
@@ -37,52 +36,50 @@ const storedRegion = (region: string | null) =>
 const squash = (text: string | undefined) => (text ?? '').replaceAll(/\s+/gu, '');
 
 describe('AuthProvider with a retired region saved', () => {
-  let exitSpy: ReturnType<typeof vi.spyOn>;
+  const originalExitCode = process.exitCode;
 
   beforeEach(() => {
     vi.clearAllMocks();
     setRegion('us');
     globalThis.fetch = vi.fn();
     (loadAuthToken as any).mockResolvedValue(demoPermitKey);
-    exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
+    process.exitCode = undefined;
   });
 
   afterEach(() => {
-    exitSpy.mockRestore();
+    process.exitCode = originalExitCode;
     setRegion('us');
   });
 
   it('stops with the retired-region error before any request (stored token)', async () => {
     storedRegion('eu');
 
-    const { lastFrame } = render(
+    const { frames } = render(
       <AuthProvider>
         <Text>Child Component</Text>
       </AuthProvider>,
     );
-    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(1));
+    await vi.waitFor(() => expect(process.exitCode).toBe(1));
 
-    expect(squash(lastFrame())).toContain(squash(EU_REGION_RETIRED_MESSAGE));
-    expect(lastFrame()).not.toContain('Child Component');
+    expect(squash(frames.join(''))).toContain(squash(EU_REGION_RETIRED_MESSAGE));
+    expect(frames.join('')).not.toContain('Child Component');
     expect(loadAuthToken).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
-    expect(exitSpy).toHaveBeenCalledWith(1);
   });
 
   it('stops with the retired-region error before any request (--api-key)', async () => {
     storedRegion('eu');
 
-    const { lastFrame } = render(
+    const { frames } = render(
       <AuthProvider permit_key={demoPermitKey} scope="environment">
         <Text>Child Component</Text>
       </AuthProvider>,
     );
-    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(1));
+    await vi.waitFor(() => expect(process.exitCode).toBe(1));
 
-    expect(squash(lastFrame())).toContain(squash(EU_REGION_RETIRED_MESSAGE));
-    expect(lastFrame()).not.toContain('Child Component');
+    expect(squash(frames.join(''))).toContain(squash(EU_REGION_RETIRED_MESSAGE));
+    expect(frames.join('')).not.toContain('Child Component');
     expect(fetch).not.toHaveBeenCalled();
-    expect(exitSpy).toHaveBeenCalledWith(1);
   });
 
   it('still uses the US API when us is saved', async () => {
@@ -95,18 +92,18 @@ describe('AuthProvider with a retired region saved', () => {
       }),
     );
 
-    const { lastFrame } = render(
+    const { frames } = render(
       <AuthProvider>
         <Text>Child Component</Text>
       </AuthProvider>,
     );
-    await vi.waitFor(() => expect(lastFrame()).toContain('Child Component'));
+    await vi.waitFor(() => expect(frames.join('')).toContain('Child Component'));
 
-    expect(lastFrame()).toContain('Child Component');
+    expect(frames.join('')).toContain('Child Component');
     expect(fetch).toHaveBeenCalled();
     const request = vi.mocked(fetch).mock.calls[0][0];
     const url = typeof request === 'string' ? request : request.url;
     expect(url.startsWith('https://api.permit.io/')).toBe(true);
-    expect(exitSpy).not.toHaveBeenCalled();
+    expect(process.exitCode).toBeUndefined();
   });
 });

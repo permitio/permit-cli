@@ -11,7 +11,6 @@ import { useApiKeyApi } from '#src/hooks/useApiKeyApi';
 
 vi.mock('#src/lib/auth.js', () => ({
   browserAuth: vi.fn(),
-  authCallbackServer: vi.fn(),
   tokenType: vi.fn(),
   loadRegion: vi.fn(() => Promise.resolve()),
   TokenType: {
@@ -120,12 +119,14 @@ describe('Copy Component', () => {
 
     vi.mocked(tokenType).mockReturnValue(TokenType.Invalid);
 
-    const { lastFrame } = render(<Copy options={{ apiKey: 'invalid_api_key' }} />);
-
-    await vi.waitFor(() => {
-      expect(lastFrame()).toContain('Invalid API Key');
-      expect(process.exit).toHaveBeenCalledWith(1);
-    });
+    const originalExitCode = process.exitCode;
+    try {
+      const { frames } = render(<Copy options={{ apiKey: 'invalid_api_key' }} />);
+      await vi.waitFor(() => expect(process.exitCode).toBe(1));
+      expect(frames.join('')).toContain('Invalid API Key');
+    } finally {
+      process.exitCode = originalExitCode;
+    }
   });
 
   it('should handle successful environment copy flow using the wizard', async () => {
