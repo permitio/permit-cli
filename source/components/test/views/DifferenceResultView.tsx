@@ -1,19 +1,18 @@
 import React from 'react';
 import { Text } from 'ink';
-import type { ComparisonResult } from '#src/components/test/auditTypes.js';
+import type { Comparison } from '#src/components/test/auditTypes.js';
 
 interface DifferenceResultViewProps {
-  result: ComparisonResult;
+  result: Comparison;
 }
 
 const DifferenceResultView: React.FC<DifferenceResultViewProps> = ({ result }) => (
   <>
-    <Text>User: {result.auditLog.user_key || result.auditLog.user_id}</Text>
-    <Text>
-      Resource: {result.auditLog.resource} (type: {result.auditLog.resource_type})
-    </Text>
-    <Text>Action: {result.auditLog.action}</Text>
-    <Text>Tenant: {result.auditLog.tenant}</Text>
+    <Text>Audit log: {result.id}</Text>
+    <Text>User: {result.user}</Text>
+    <Text>Resource: {result.resource}</Text>
+    <Text>Action: {result.action}</Text>
+    <Text>Tenant: {result.tenant}</Text>
     <Text>
       Original:{' '}
       <Text color={result.originalDecision ? 'green' : 'red'}>

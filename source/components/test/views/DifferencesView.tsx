@@ -1,11 +1,10 @@
 import React from 'react';
 import { Box, Text } from 'ink';
-import type { ComparisonResult } from '#src/components/test/auditTypes.js';
-import ErrorResultView from '#src/components/test/views/ErrorResultView.js';
+import type { Comparison } from '#src/components/test/auditTypes.js';
 import DifferenceResultView from '#src/components/test/views/DifferenceResultView.js';
 
 interface DifferencesViewProps {
-  results: ComparisonResult[];
+  results: Comparison[];
 }
 
 const DifferencesView: React.FC<DifferencesViewProps> = ({ results }) => (
@@ -13,13 +12,9 @@ const DifferencesView: React.FC<DifferencesViewProps> = ({ results }) => (
     <Text bold underline>
       Differences found:
     </Text>
-    {results.map((result, i) => (
-      <Box key={i} flexDirection="column" marginTop={1} paddingLeft={2}>
-        {result.error ? (
-          <ErrorResultView result={result} />
-        ) : (
-          <DifferenceResultView result={result} />
-        )}
+    {results.map(result => (
+      <Box key={result.id} flexDirection="column" marginTop={1} paddingLeft={2}>
+        <DifferenceResultView result={result} />
       </Box>
     ))}
   </Box>

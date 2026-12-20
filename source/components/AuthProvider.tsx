@@ -23,7 +23,7 @@ import { globalScopeGetterSetter, globalTokenGetterSetter } from '#src/hooks/use
 // Before), but a retired region such as 'eu' is rethrown so the caller can
 // Stop with a clear error instead of silently sending old-region credentials
 // To the US endpoints.
-const loadStoredRegion = async (): Promise<void> => {
+export const loadStoredRegion = async (): Promise<void> => {
   try {
     await loadRegion();
   } catch (error) {

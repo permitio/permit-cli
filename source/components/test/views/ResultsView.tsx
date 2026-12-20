@@ -2,42 +2,42 @@ import React from 'react';
 import { Box, Text } from 'ink';
 import type { ComparisonResult } from '#src/components/test/auditTypes.js';
 import DifferencesView from '#src/components/test/views/DifferencesView.js';
+import ErrorResultView from '#src/components/test/views/ErrorResultView.js';
 
 interface ResultsViewProps {
   results: ComparisonResult[];
   pdpUrl: string;
 }
 
-const ResultsView: React.FC<ResultsViewProps> = ({ results, pdpUrl }) => {
-  // Count matches and mismatches
-  const matches = results.filter(result => result.matches).length;
-  const mismatches = results.length - matches;
-  const errors = results.filter(result => result.error).length;
-
+export default function ResultsView({ results, pdpUrl }: ResultsViewProps) {
+  const compared = results.filter(result => 'matches' in result);
+  const differences = compared.filter(result => !result.matches);
+  const errors = results.filter(result => 'error' in result);
+  const matches = compared.length - differences.length;
+  const noun = compared.length === 1 ? 'log' : 'logs';
   return (
     <Box flexDirection="column">
-      <Box marginBottom={1}>
-        <Text>
-          Compared {results.length} audit logs against PDP at {pdpUrl}
-        </Text>
-      </Box>
-      <Box marginBottom={1}>
-        <Text>
-          Results: <Text color="green">{matches} matches</Text>,{' '}
-          <Text color={mismatches > 0 ? 'red' : 'green'}>{mismatches} differences</Text>
-          {errors > 0 && <Text color="yellow">, {errors} errors</Text>}
-        </Text>
-      </Box>
-
-      {mismatches > 0 && <DifferencesView results={results.filter(result => !result.matches)} />}
-
-      {mismatches === 0 && (
+      <Text>
+        Compared {compared.length} audit {noun} against PDP at {pdpUrl}
+      </Text>
+      <Text>
+        Results:{' '}
         <Text color="green">
-          ✓ All decisions match! The PDP behaves identically to the audit log data.
+          {matches} {matches === 1 ? 'match' : 'matches'}
         </Text>
+        ,{' '}
+        <Text color={differences.length > 0 ? 'red' : 'green'}>
+          {differences.length} {differences.length === 1 ? 'difference' : 'differences'}
+        </Text>
+        {errors.length > 0 && <Text color="yellow">, {errors.length} skipped</Text>}
+      </Text>
+      {differences.length > 0 && <DifferencesView results={differences} />}
+      {errors.map(result => (
+        <ErrorResultView key={result.id} result={result} />
+      ))}
+      {matches > 0 && matches === results.length && (
+        <Text color="green">✓ All decisions match!</Text>
       )}
     </Box>
   );
-};
-
-export default ResultsView;
+}

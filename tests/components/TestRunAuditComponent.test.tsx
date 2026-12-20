@@ -1,286 +1,157 @@
 import React from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import TestRunAuditComponent from '#src/components/test/TestRunAuditComponent';
-import * as useAuditLogsModule from '#src/hooks/useAuditLogs';
+import Audit, { options } from '#src/commands/test/run/audit.js';
 
-vi.mock('#src/hooks/useAuditLogs');
+const key = `permit_key_${'x'.repeat(98)}`;
+const originalExitCode = process.exitCode;
+const input = {
+  user: { key: 'alex', attributes: { department: 'finance', verified: false } },
+  action: 'read',
+  resource: {
+    type: 'report',
+    key: 'quarter:2026:q1',
+    tenant: 'north',
+    attributes: { amount: 0 },
+    context: { path: ['local', 'index'] },
+  },
+  context: { office: true, network: { level: 3 } },
+};
+const entry = {
+  id: 'log-one',
+  user_key: 'alex',
+  action: 'read',
+  tenant: 'north',
+  resource_type: 'report',
+  decision: true,
+  input,
+};
 
-describe('TestRunAuditComponent', () => {
-  const defaultOptions = {
-    timeFrame: 24,
-    pdpUrl: 'http://localhost:7000',
-    sourcePdp: undefined,
-    users: undefined,
-    resources: undefined,
-    tenant: undefined,
-    action: undefined,
-    decision: undefined,
-  };
+const logs = '/v2/pdps/p/e/audit_logs';
+const checks: Request[] = [];
+let details: unknown;
+let decision: unknown;
+let page: unknown;
 
-  const mockAuditLog = {
-    id: 'log-1',
-    user_key: 'user-1',
-    resource: 'resource-1',
-    resource_type: 'resource-type-1',
-    tenant: 'tenant-1',
-    action: 'read',
-    decision: true,
-    timestamp: '2023-01-01T00:00:00Z',
-  };
+beforeEach(() => {
+  vi.stubEnv('PERMIT_PDP_API_KEY', 'target-fixture');
+  vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+  checks.length = 0;
+  page = { data: [entry] };
+  decision = { allow: true };
+  details = entry;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: RequestInfo, init?: RequestInit) => {
+      const request = new Request(url, init);
+      const path = new URL(request.url).pathname;
+      if (path === '/v2/api-key/scope') {
+        return Response.json({ organization_id: 'o', project_id: 'p', environment_id: 'e' });
+      }
+      if (path === logs) return Response.json(page);
+      if (path === `${logs}/log-one`) return Response.json(details);
+      if (path === '/allowed') {
+        checks.push(request);
+        if (decision instanceof Error) throw decision;
+        return decision instanceof Response ? decision : Response.json(decision);
+      }
+      return new Response(null, { status: 404 });
+    }),
+  );
+});
 
-  const mockDetailedLog = {
-    id: 'log-1',
-    user_id: 'user-1',
-    user_key: 'user-1',
-    resource: 'resource-1',
-    resource_type: 'resource-type-1',
-    tenant: 'tenant-1',
-    action: 'read',
-    decision: true,
-    context: {
-      user: { id: 'user-1', key: 'user-1', attributes: {} },
-      resource: { id: 'resource-1', type: 'resource-type-1', attributes: {} },
-      tenant: 'tenant-1',
-      action: 'read',
+afterEach(() => {
+  cleanup();
+  process.exitCode = originalExitCode;
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+async function run() {
+  const { lastFrame } = render(<Audit options={options.parse({ apiKey: key })} />);
+  await vi.waitFor(() => expect(lastFrame()).toMatch(/Compared|No audit logs|Error:/u));
+  return lastFrame();
+}
+
+describe('audit replay', () => {
+  it.each(['input', 'raw_data', 'context'])(
+    'preserves the %s request exactly once',
+    async field => {
+      const { input: request, ...record } = entry;
+      page = { data: [record] };
+      details = { ...record, [field]: field === 'raw_data' ? { input: request } : request };
+      expect(await run()).toContain('All decisions match');
+      expect(checks).toHaveLength(1);
+      expect(await checks[0]?.json()).toMatchObject(input);
+      expect(process.exitCode).toBe(0);
     },
-  };
+  );
 
-  beforeEach(() => {
-    vi.clearAllMocks();
+  it.each([
+    [true, true, 0],
+    [false, false, 0],
+    [true, false, 1],
+    [false, true, 1],
+  ] as const)('compares %s with %s', async (original, current, code) => {
+    details = { ...entry, decision: original };
+    page = { data: [details] };
+    decision = { allow: current };
+    const output = await run();
+    expect(output).toContain(code === 0 ? 'All decisions match' : 'Differences found');
+    expect(process.exitCode).toBe(code);
+    expect(checks).toHaveLength(1);
   });
 
-  afterEach(() => {
-    cleanup();
-    vi.restoreAllMocks();
+  it.each([{}, null, { allow: 'false' }, { allow: false, result: true }])(
+    'never reports a malformed reply as a denial',
+    async reply => {
+      details = { ...entry, decision: false };
+      page = { data: [details] };
+      decision = reply;
+      const output = await run();
+      expect(output).toContain('0 differences');
+      expect(output).toContain('Invalid PDP decision');
+      expect(output).not.toContain('All decisions match');
+      expect(process.exitCode).toBe(2);
+    },
+  );
+
+  it('reports missing details separately and compares the other decisions', async () => {
+    page = { data: [{ ...entry, id: 'missing' }, entry] };
+    const output = await run();
+    expect(output).toContain('Compared 1');
+    expect(output).toContain('HTTP 404');
+    expect(output).toContain('missing');
+    expect(output).not.toContain('All decisions match');
+    expect(process.exitCode).toBe(2);
+    expect(checks).toHaveLength(1);
   });
 
-  it('renders loading view initially', () => {
-    vi.mocked(useAuditLogsModule.default).mockReturnValue({
-      getAuditLogs: vi.fn().mockResolvedValue({
-        data: { data: [mockAuditLog] },
-        error: null,
-      }),
-      getAuditLogDetails: vi.fn().mockResolvedValue({
-        data: mockDetailedLog,
-        error: null,
-      }),
-      checkPdpPermission: vi.fn().mockResolvedValue({
-        data: { allow: true },
-        error: null,
-      }),
-    });
-
-    const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    expect(lastFrame()).toContain('Fetching');
+  it('treats an empty selection as inconclusive', async () => {
+    page = { data: [], page_count: 0, total_count: 0 };
+    expect(await run()).toContain('No audit logs');
+    expect(process.exitCode).toBe(2);
+    expect(checks).toHaveLength(0);
   });
 
-  it('handles API errors when fetching audit logs', async () => {
-    vi.mocked(useAuditLogsModule.default).mockReturnValue({
-      getAuditLogs: vi.fn().mockResolvedValue({
-        data: null,
-        error: 'Failed to fetch audit logs',
-      }),
-      getAuditLogDetails: vi.fn(),
-      checkPdpPermission: vi.fn(),
-    });
-
-    const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await vi.waitFor(() => expect(lastFrame()).toContain('Error:'));
-    expect(lastFrame()).toContain('Failed to fetch audit logs');
+  it('reports malformed records without sending them to the PDP', async () => {
+    details = { ...entry, input: { ...input, user: null } };
+    expect(await run()).toContain('Invalid audit');
+    expect(process.exitCode).toBe(2);
+    expect(checks).toHaveLength(0);
   });
 
-  it('handles unexpected API responses', async () => {
-    vi.mocked(useAuditLogsModule.default).mockReturnValue({
-      getAuditLogs: vi.fn().mockResolvedValue({
-        data: { unexpected: 'format' },
-        error: null,
-      }),
-      getAuditLogDetails: vi.fn(),
-      checkPdpPermission: vi.fn(),
-    });
-
-    const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await vi.waitFor(() => expect(lastFrame()).toContain('Error:'));
-    expect(lastFrame()).toContain('Invalid response format');
-  });
-
-  it('handles empty audit logs', async () => {
-    vi.mocked(useAuditLogsModule.default).mockReturnValue({
-      getAuditLogs: vi.fn().mockResolvedValue({
-        data: { data: [] },
-        error: null,
-      }),
-      getAuditLogDetails: vi.fn(),
-      checkPdpPermission: vi.fn(),
-    });
-
-    const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await vi.waitFor(() => expect(lastFrame()).toContain('No audit logs found'));
-  });
-
-  it('handles errors during detailed log fetching', async () => {
-    vi.mocked(useAuditLogsModule.default).mockReturnValue({
-      getAuditLogs: vi.fn().mockResolvedValue({
-        data: { data: [mockAuditLog] },
-        error: null,
-      }),
-      getAuditLogDetails: vi.fn().mockResolvedValue({
-        data: null,
-        error: 'Failed to fetch detailed log',
-      }),
-      checkPdpPermission: vi.fn(),
-    });
-
-    const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await vi.waitFor(() => expect(lastFrame()).toContain('No audit logs found'));
-  });
-
-  it('handles PDP connection validation errors', async () => {
-    vi.mocked(useAuditLogsModule.default).mockReturnValue({
-      getAuditLogs: vi.fn().mockResolvedValue({
-        data: { data: [mockAuditLog] },
-        error: null,
-      }),
-      getAuditLogDetails: vi.fn().mockResolvedValue({
-        data: mockDetailedLog,
-        error: null,
-      }),
-      checkPdpPermission: vi.fn().mockRejectedValue(new Error('PDP not accessible')),
-    });
-
-    const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await vi.waitFor(() => expect(lastFrame()).toContain('Error:'));
-    expect(lastFrame()).toContain('PDP');
-    expect(lastFrame()).toContain('not accessible');
-  });
-
-  it('handles PDP check errors during comparison', async () => {
-    const mockCheckPdpPermission = vi
-      .fn()
-      .mockResolvedValueOnce({ data: { allow: true }, error: null })
-      .mockResolvedValue({ data: null, error: 'PDP check failed' });
-
-    vi.mocked(useAuditLogsModule.default).mockReturnValue({
-      getAuditLogs: vi.fn().mockResolvedValue({
-        data: { data: [mockAuditLog, mockAuditLog] },
-        error: null,
-      }),
-      getAuditLogDetails: vi.fn().mockResolvedValue({
-        data: mockDetailedLog,
-        error: null,
-      }),
-      checkPdpPermission: mockCheckPdpPermission,
-    });
-
-    const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await vi.waitFor(() => expect(lastFrame()).toContain('Compared'));
-    expect(lastFrame()).toContain('differences');
-  });
-
-  it('successfully processes logs and displays results', async () => {
-    vi.mocked(useAuditLogsModule.default).mockReturnValue({
-      getAuditLogs: vi.fn().mockResolvedValue({
-        data: { data: [mockAuditLog, mockAuditLog] },
-        error: null,
-      }),
-      getAuditLogDetails: vi.fn().mockResolvedValue({
-        data: mockDetailedLog,
-        error: null,
-      }),
-      checkPdpPermission: vi.fn().mockResolvedValue({
-        data: { allow: true },
-        error: null,
-      }),
-    });
-
-    const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await vi.waitFor(() => expect(lastFrame()).toContain('Compared'));
-    expect(lastFrame()).toContain('matches');
-  });
-
-  it('passes filter options to getAuditLogs', async () => {
-    const getAuditLogsMock = vi.fn().mockResolvedValue({
-      data: { data: [mockAuditLog] },
-      error: null,
-    });
-
-    vi.mocked(useAuditLogsModule.default).mockReturnValue({
-      getAuditLogs: getAuditLogsMock,
-      getAuditLogDetails: vi.fn().mockResolvedValue({
-        data: mockDetailedLog,
-        error: null,
-      }),
-      checkPdpPermission: vi.fn().mockResolvedValue({
-        data: { allow: true },
-        error: null,
-      }),
-    });
-
-    const customOptions = {
-      timeFrame: 48,
-      pdpUrl: 'http://custom-pdp:7000',
-      sourcePdp: 'pdp-1',
-      users: ['user-1', 'user-2'],
-      resources: ['resource-1'],
-      tenant: 'tenant-1',
-      action: 'read',
-      decision: 'allow',
-    };
-
-    render(<TestRunAuditComponent options={customOptions} />);
-    await vi.waitFor(() => expect(getAuditLogsMock).toHaveBeenCalled());
-    expect(getAuditLogsMock).toHaveBeenCalledWith({
-      timeFrame: 48,
-      sourcePdp: 'pdp-1',
-      users: ['user-1', 'user-2'],
-      resources: ['resource-1'],
-      tenant: 'tenant-1',
-      action: 'read',
-      decision: true,
-    });
-  });
-
-  it('handles different PDP response formats', async () => {
-    // First case: PDP returns "allow"
-    let mockCheckPdpPermission = vi.fn().mockResolvedValue({ data: { allow: true }, error: null });
-
-    vi.mocked(useAuditLogsModule.default).mockReturnValue({
-      getAuditLogs: vi.fn().mockResolvedValue({
-        data: { data: [mockAuditLog] },
-        error: null,
-      }),
-      getAuditLogDetails: vi.fn().mockResolvedValue({
-        data: mockDetailedLog,
-        error: null,
-      }),
-      checkPdpPermission: mockCheckPdpPermission,
-    });
-
-    const { unmount, lastFrame: firstResult } = render(
-      <TestRunAuditComponent options={defaultOptions} />,
-    );
-    await vi.waitFor(() => expect(firstResult()).toContain('Compared'));
-    unmount();
-
-    vi.clearAllMocks();
-
-    // Second case: PDP returns "allowed"
-    mockCheckPdpPermission = vi.fn().mockResolvedValue({ data: { allowed: true }, error: null });
-
-    vi.mocked(useAuditLogsModule.default).mockReturnValue({
-      getAuditLogs: vi.fn().mockResolvedValue({
-        data: { data: [mockAuditLog] },
-        error: null,
-      }),
-      getAuditLogDetails: vi.fn().mockResolvedValue({
-        data: mockDetailedLog,
-        error: null,
-      }),
-      checkPdpPermission: mockCheckPdpPermission,
-    });
-
-    const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await vi.waitFor(() => expect(lastFrame()).toContain('Compared'));
+  it.each([
+    [new Response(key, { status: 403 }), 'HTTP 403'],
+    [new DOMException(key, 'TimeoutError'), 'timed out'],
+    [new TypeError(key), 'PDP'],
+  ] as const)('does not print private error details', async (answer, message) => {
+    decision = answer;
+    const output = await run();
+    expect(output).toContain(message);
+    expect(output).not.toContain(key);
+    expect(process.exitCode).toBe(2);
+    expect(checks).toHaveLength(1);
   });
 });
