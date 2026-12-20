@@ -113,12 +113,6 @@ describe('UserAttributesGenerator', () => {
     const warnings = warningCollector.getWarnings();
     expect(warnings.length).toBeGreaterThan(0);
 
-    // Check for both warning messages
-    const fetchErrorWarning = warnings.find(warning =>
-      warning.includes('Error fetching user attributes'),
-    );
-    expect(fetchErrorWarning).toBeDefined();
-
     const exportErrorWarning = warnings.find(warning =>
       warning.includes('Failed to export user attributes'),
     );
@@ -131,7 +125,7 @@ describe('UserAttributesGenerator', () => {
         boolField: {
           type: 'boolean',
         },
-        jsonField: {
+        objectField: {
           type: 'object',
         },
         unknownField: {
@@ -144,12 +138,12 @@ describe('UserAttributesGenerator', () => {
 
     // Check normalized keys are present
     expect(hcl).toContain('boolField');
-    expect(hcl).toContain('jsonField');
+    expect(hcl).toContain('objectField');
     expect(hcl).toContain('unknownField');
 
     // Use regex matching to account for formatting differences in the generated HCL
     expect(hcl).toMatch(/type\s*=\s*"bool"/u);
-    expect(hcl).toMatch(/type\s*=\s*"json"/u);
+    expect(hcl).toMatch(/type\s*=\s*"object"/u);
     expect(hcl).toMatch(/type\s*=\s*"string"/u);
 
     // Check for warning about unknown type

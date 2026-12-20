@@ -1,28 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RoleDerivationGenerator } from '#src/lib/env/export/generators/RoleDerivationGenerator.js';
 import { createWarningCollector } from '#src/lib/env/export/utils';
-import Handlebars from 'handlebars';
 
-// Mock file system operations
-vi.mock('fs', () => ({
-  readFileSync: vi.fn().mockReturnValue(`{{#each derivations}}
-resource "permitio_role_derivation" "{{id}}" {
-  resource    = "{{resource}}"
-  role        = "{{role}}"
-  linked_by   = "{{linked_by}}"
-  on_resource = "{{on_resource}}"
-  to_role     = "{{to_role}}"
-  {{#if dependencies}}
-  depends_on  = {{{json dependencies}}}
-  {{/if}}
-}
-{{/each}}`),
-}));
-
-// Register JSON helper for Handlebars
-Handlebars.registerHelper('json', context => JSON.stringify(context));
-
-// Define an interface for the Permit client
 interface PermitClient {
   api: {
     resources: { list: () => Promise<any[]> };
@@ -97,12 +76,16 @@ describe('RoleDerivationGenerator', () => {
     });
 
     const generator = new RoleDerivationGenerator(mockPermit, createWarningCollector());
+    generator.setRoleIdMap(new Map([['document:document_user', 'document_user']]));
+    generator.setRelationIdMap(
+      new Map([['document:parent:document', 'document__parent__document']]),
+    );
     const hcl = await generator.generateHCL();
 
     expect(hcl).toContain('# Role Derivations');
     expect(hcl).toContain('resource "permitio_role_derivation"');
-    expect(hcl).toContain('resource    = "document"');
-    expect(hcl).toContain('role        = "document__document_user"');
+    expect(hcl).toContain('resource    = permitio_resource.document.key');
+    expect(hcl).toContain('role        = permitio_role.document_user.key');
   });
 
   it('handles resources with missing keys', async () => {
@@ -199,8 +182,8 @@ describe('RoleDerivationGenerator', () => {
 
     const hcl = await generator.generateHCL();
 
-    expect(hcl.length).toBeGreaterThan(0);
-    expect(warningCollector.getWarnings().some(warning => warning.includes('Error'))).toBe(false);
+    expect(hcl).toBe('');
+    expect(warningCollector.getWarnings().join(' ')).toContain('Unresolved relation');
   });
 
   it('handles role mapping when Terraform IDs are not found', async () => {

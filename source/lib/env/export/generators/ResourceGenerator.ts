@@ -1,127 +1,58 @@
+import type { components } from '#src/lib/api/v1.js';
 import type { ExportClient } from '#src/lib/env/export/client.js';
 import type { HCLGenerator, WarningCollector } from '#src/lib/env/export/types.js';
-import { createSafeId } from '#src/lib/env/export/utils.js';
-import Handlebars from 'handlebars';
-import type { TemplateDelegate } from 'handlebars';
-import { readFileSync } from 'fs';
-import { join } from 'path';
+import { createSafeId, hclTemplate } from '#src/lib/env/export/utils.js';
 
-interface ActionData {
-  name: string;
-  description?: string;
-}
-
-interface AttributeData {
-  name: string;
-  type: string;
-  required?: boolean;
-}
+type Resource = components['schemas']['ResourceRead'];
 
 interface ResourceData {
+  label: string;
   key: string;
   name: string;
-  description?: string;
+  description: string;
   urn?: string;
-  actions: Record<string, ActionData>;
-  attributes?: Record<string, AttributeData>;
-  depends_on?: string[];
-}
-
-interface ActionBlockRead {
-  name?: string;
-  description?: string;
-}
-
-interface AttributeBlockRead {
-  type: string;
-  description?: string;
-  name?: string;
-  required?: boolean;
+  actions: Record<string, components['schemas']['ActionBlockRead']>;
+  attributes: Record<string, components['schemas']['AttributeBlockRead']>;
 }
 
 export class ResourceGenerator implements HCLGenerator {
   name = 'resources';
-  private template: TemplateDelegate<{ resources: ResourceData[] }>;
+  readonly exportedResources = new Map<string, Resource>();
+  private readonly template = hclTemplate<{ resources: ResourceData[] }>('resource.hcl');
 
   constructor(
     private permit: ExportClient,
     private warningCollector: WarningCollector,
-  ) {
-    this.template = Handlebars.compile(
-      readFileSync(join(import.meta.dirname, '../templates/resource.hcl'), 'utf8'),
-    );
-  }
+  ) {}
 
   async generateHCL(): Promise<string> {
+    this.exportedResources.clear();
     try {
-      const resources = await this.permit.api.resources.list();
+      const all = await this.permit.api.resources.list();
+      const resources = all.filter(resource => resource.key !== '__user');
+      if (resources.length === 0) return '';
 
-      const validResources = resources
-        .filter(resource => resource.key !== '__user')
-        .map(resource => ({
-          key: createSafeId(resource.key),
+      const rendered = this.template({
+        resources: resources.map(resource => ({
+          label: createSafeId(resource.key),
+          key: resource.key,
           name: resource.name,
-          ...(resource.description === undefined ? {} : { description: resource.description }),
-          ...(resource.urn === undefined ? {} : { urn: resource.urn }),
-          actions: this.transformActions(resource.actions || {}),
-          attributes: this.transformAttributes(resource.attributes || {}),
-          depends_on: [],
-        }));
-
-      if (validResources.length === 0) return '';
-
-      return `\n# Resources\n${this.template({ resources: validResources })}`;
+          description: resource.description ?? '',
+          ...(resource.urn && { urn: resource.urn }),
+          actions: Object.fromEntries(
+            Object.entries(resource.actions ?? {}).map(([key, action]) => [
+              key,
+              { ...action, name: action.name || key.charAt(0).toUpperCase() + key.slice(1) },
+            ]),
+          ),
+          attributes: resource.attributes ?? {},
+        })),
+      });
+      for (const resource of resources) this.exportedResources.set(resource.key, resource);
+      return `\n# Resources\n${rendered}`;
     } catch (error) {
-      console.error('Error generating HCL:', error);
       this.warningCollector.addWarning(`Failed to export resources: ${error}`);
       return '';
     }
-  }
-
-  private transformActions(actions: Record<string, ActionBlockRead>): Record<string, ActionData> {
-    const transformedActions: Record<string, ActionData> = {};
-    for (const [key, action] of Object.entries(actions)) {
-      transformedActions[key] = {
-        name: action.name || this.capitalizeFirstLetter(key),
-        ...(action.description && { description: action.description }),
-      };
-    }
-    return transformedActions;
-  }
-
-  private transformAttributes(
-    attributes: Record<string, AttributeBlockRead>,
-  ): Record<string, AttributeData> {
-    const transformedAttributes: Record<string, AttributeData> = {};
-    for (const [key, attribute] of Object.entries(attributes)) {
-      transformedAttributes[key] = {
-        name: attribute.name || this.generateAttributeName(key),
-        type: this.normalizeAttributeType(attribute.type),
-        ...(attribute.required && { required: attribute.required }),
-      };
-    }
-    return transformedAttributes;
-  }
-
-  private normalizeAttributeType(type: string): string {
-    const typeMap: Record<string, string> = {
-      boolean: 'bool',
-      array: 'array',
-      string: 'string',
-      number: 'number',
-      json: 'json',
-    };
-    return typeMap[type.toLowerCase()] || type;
-  }
-
-  private capitalizeFirstLetter(str: string): string {
-    return str.charAt(0).toUpperCase() + str.slice(1);
-  }
-
-  private generateAttributeName(key: string): string {
-    return key
-      .split(/[_\s]|(?=[A-Z])/u)
-      .map(word => this.capitalizeFirstLetter(word))
-      .join(' ');
   }
 }

@@ -135,7 +135,12 @@ describe('RelationGenerator', () => {
       'fetch',
       vi
         .fn()
-        .mockResolvedValueOnce(Response.json([{ key: 'document', name: 'Document' }]))
+        .mockResolvedValueOnce(
+          Response.json([
+            { key: 'document', name: 'Document' },
+            { key: 'user', name: 'User' },
+          ]),
+        )
         .mockResolvedValueOnce(
           Response.json({
             data: [
@@ -149,7 +154,8 @@ describe('RelationGenerator', () => {
             total_count: 1,
             page_count: 1,
           }),
-        ),
+        )
+        .mockResolvedValueOnce(Response.json([])),
     );
     const permit = createExportClient('test-key', { project_id: 'project', environment_id: 'env' });
     const generator = new RelationGenerator(permit, warningCollector);

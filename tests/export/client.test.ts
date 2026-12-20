@@ -21,6 +21,7 @@ describe('Terraform export reads', () => {
     await expect(api.resources.get('__user')).resolves.toEqual({ key: '__user' });
     await api.resources.list();
     await api.roles.list();
+    await api.actionGroups.list({ resourceKey: 'my document' });
     await api.resourceRoles.list({ resourceKey: 'my document' });
     await api.resourceRelations.list({ resourceKey: 'my document' });
     await api.conditionSets.list();
@@ -30,6 +31,7 @@ describe('Terraform export reads', () => {
       `${base}/resources/__user`,
       `${base}/resources`,
       `${base}/roles`,
+      `${base}/resources/my%20document/action_groups`,
       `${base}/resources/my%20document/roles`,
       `${base}/resources/my%20document/relations`,
       `${base}/condition_sets`,

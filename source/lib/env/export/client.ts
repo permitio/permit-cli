@@ -71,6 +71,14 @@ export function createExportClient(
       roles: {
         list: () => list(query => client.GET(roles, { params: { path, query } })),
       },
+      actionGroups: {
+        list: ({ resourceKey }: { resourceKey: string }) =>
+          list(query =>
+            client.GET(`${resources}/{resource_id}/action_groups`, {
+              params: { path: { ...path, resource_id: resourceKey }, query },
+            }),
+          ),
+      },
       resourceRoles: {
         list: ({ resourceKey }: { resourceKey: string }) =>
           list(query =>

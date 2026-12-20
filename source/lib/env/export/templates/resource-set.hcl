@@ -1,13 +1,17 @@
 {{#each sets}}
-resource "permitio_resource_set" "{{key}}" {
-  name        = "{{name}}"
-  key         = "{{key}}"
+resource "permitio_resource_set" "{{label}}" {
+  name        = {{quote name}}
+  key         = {{quote key}}
   resource    = permitio_resource.{{resource}}.key
-  conditions  = {{{conditions}}}
+  conditions  = {{jsonencode conditions}}
+{{#if description}}
+  description = {{quote description}}
+{{/if}}
+{{#if parent}}
+  parent_id   = permitio_resource_set.{{parent}}.id
+{{/if}}
   depends_on  = [
-    {{#each depends_on}}
-    {{this}}{{#unless @last}},{{/unless}}
-    {{/each}}
+    permitio_resource.{{resource}}
   ]
 }
 {{/each}}
