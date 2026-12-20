@@ -169,10 +169,12 @@ describe('ExportContent', () => {
     const { lastFrame } = render(
       <ExportContent options={{ key: 'test-key', file: 'policy.tf' }} />,
     );
-    await vi.waitFor(() => expect(lastFrame()).toContain('Failed to export configuration'));
+    await vi.waitFor(() => {
+      expect(lastFrame()).toContain('Failed to export configuration');
+      expect(process.exitCode).toBe(1);
+    });
     expect(lastFrame()).toContain(detail);
     expect(write).not.toHaveBeenCalled();
-    expect(process.exitCode).toBe(1);
     expect(lastFrame()).not.toContain('Export completed successfully');
   });
 });
