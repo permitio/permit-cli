@@ -1,15 +1,10 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TestRunAuditComponent from '#src/components/test/TestRunAuditComponent';
 import * as useAuditLogsModule from '#src/hooks/useAuditLogs';
 
 vi.mock('#src/hooks/useAuditLogs');
-
-const sleep = ms =>
-  new Promise(resolve => {
-    setTimeout(resolve, ms);
-  });
 
 describe('TestRunAuditComponent', () => {
   const defaultOptions = {
@@ -56,6 +51,7 @@ describe('TestRunAuditComponent', () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.restoreAllMocks();
   });
 
@@ -90,8 +86,7 @@ describe('TestRunAuditComponent', () => {
     });
 
     const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await sleep(150);
-    expect(lastFrame()).toContain('Error:');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Error:'));
     expect(lastFrame()).toContain('Failed to fetch audit logs');
   });
 
@@ -106,8 +101,7 @@ describe('TestRunAuditComponent', () => {
     });
 
     const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await sleep(150);
-    expect(lastFrame()).toContain('Error:');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Error:'));
     expect(lastFrame()).toContain('Invalid response format');
   });
 
@@ -122,8 +116,7 @@ describe('TestRunAuditComponent', () => {
     });
 
     const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await sleep(150);
-    expect(lastFrame()).toContain('No audit logs found');
+    await vi.waitFor(() => expect(lastFrame()).toContain('No audit logs found'));
   });
 
   it('handles errors during detailed log fetching', async () => {
@@ -140,8 +133,7 @@ describe('TestRunAuditComponent', () => {
     });
 
     const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await sleep(300);
-    expect(lastFrame()).toContain('No audit logs found');
+    await vi.waitFor(() => expect(lastFrame()).toContain('No audit logs found'));
   });
 
   it('handles PDP connection validation errors', async () => {
@@ -158,8 +150,7 @@ describe('TestRunAuditComponent', () => {
     });
 
     const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await sleep(300);
-    expect(lastFrame()).toContain('Error:');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Error:'));
     expect(lastFrame()).toContain('PDP');
     expect(lastFrame()).toContain('not accessible');
   });
@@ -168,7 +159,7 @@ describe('TestRunAuditComponent', () => {
     const mockCheckPdpPermission = vi
       .fn()
       .mockResolvedValueOnce({ data: { allow: true }, error: null })
-      .mockResolvedValueOnce({ data: null, error: 'PDP check failed' });
+      .mockResolvedValue({ data: null, error: 'PDP check failed' });
 
     vi.mocked(useAuditLogsModule.default).mockReturnValue({
       getAuditLogs: vi.fn().mockResolvedValue({
@@ -183,8 +174,7 @@ describe('TestRunAuditComponent', () => {
     });
 
     const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await sleep(400);
-    expect(lastFrame()).toContain('Compared');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Compared'));
     expect(lastFrame()).toContain('differences');
   });
 
@@ -205,8 +195,7 @@ describe('TestRunAuditComponent', () => {
     });
 
     const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await sleep(400);
-    expect(lastFrame()).toContain('Compared');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Compared'));
     expect(lastFrame()).toContain('matches');
   });
 
@@ -240,7 +229,7 @@ describe('TestRunAuditComponent', () => {
     };
 
     render(<TestRunAuditComponent options={customOptions} />);
-    await sleep(200);
+    await vi.waitFor(() => expect(getAuditLogsMock).toHaveBeenCalled());
     expect(getAuditLogsMock).toHaveBeenCalledWith({
       timeFrame: 48,
       sourcePdp: 'pdp-1',
@@ -268,8 +257,10 @@ describe('TestRunAuditComponent', () => {
       checkPdpPermission: mockCheckPdpPermission,
     });
 
-    const { unmount } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await sleep(400);
+    const { unmount, lastFrame: firstResult } = render(
+      <TestRunAuditComponent options={defaultOptions} />,
+    );
+    await vi.waitFor(() => expect(firstResult()).toContain('Compared'));
     unmount();
 
     vi.clearAllMocks();
@@ -290,7 +281,6 @@ describe('TestRunAuditComponent', () => {
     });
 
     const { lastFrame } = render(<TestRunAuditComponent options={defaultOptions} />);
-    await sleep(400);
-    expect(lastFrame()).toContain('Compared');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Compared'));
   });
 });

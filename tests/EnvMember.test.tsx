@@ -1,11 +1,11 @@
+import { setImmediate } from 'node:timers/promises';
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Member from '#src/commands/env/member.js';
 import { useApiKeyApi } from '#src/hooks/useApiKeyApi.js';
 import { useMemberApi } from '#src/hooks/useMemberApi.js';
 import EnvironmentSelection from '#src/components/EnvironmentSelection.js';
-import delay from 'delay';
 
 vi.mock('#src/hooks/useApiKeyApi', () => ({
   useApiKeyApi: vi.fn(() => ({
@@ -40,6 +40,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   vi.restoreAllMocks();
 });
 
@@ -81,22 +82,21 @@ describe('Member Component', () => {
 
     const { lastFrame, stdin } = render(<Member options={{ apiKey: 'valid_api_key' }} />);
 
-    await delay(100); // Allow environment selection
+    async function submitText(prompt: string, value: string) {
+      await vi.waitFor(() => expect(lastFrame()).toContain(prompt));
+      await setImmediate();
+      stdin.write(value);
+      await vi.waitFor(() => expect(lastFrame()).toContain(value));
+      await setImmediate();
+      stdin.write(enter);
+    }
 
-    stdin.write('user@example.com\n');
-    await delay(50);
+    await submitText('User email:', 'user@example.com');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Select a scope'));
+    await setImmediate();
     stdin.write(enter);
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    stdin.write('dummy_name');
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    stdin.write('dummy_email');
-    await delay(50);
-    stdin.write(enter);
-    await delay(100);
+    await submitText('Your name:', 'dummy_name');
+    await submitText('Your email:', 'inviter@example.com');
 
     await vi.waitFor(() => expect(lastFrame()).toMatch(/User Invited Successfully/u));
     await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(0));
@@ -148,8 +148,6 @@ describe('Member Component', () => {
       />,
     );
 
-    await delay(100);
-
     await vi.waitFor(() => expect(lastFrame()).toMatch(/User Invited Successfully/u));
     await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(0));
   });
@@ -166,9 +164,7 @@ describe('Member Component', () => {
 
     const { lastFrame } = render(<Member options={{ apiKey: 'invalid_api_key' }} />);
 
-    await delay(50); // Allow async operations to complete
-
-    expect(lastFrame()).toMatch(/Invalid API Key/u);
-    expect(process.exit).toHaveBeenCalledWith(1);
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/Invalid API Key/u));
+    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(1));
   });
 });

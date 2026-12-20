@@ -1,11 +1,10 @@
 import React from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { render } from 'ink-testing-library';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from 'ink-testing-library';
 import Policy from '#src/commands/opa/policy';
-import delay from 'delay';
 
 globalThis.fetch = vi.fn();
-const enter = '\r';
+afterEach(cleanup);
 vi.mock('keytar', () => {
   const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
   const keytar = {
@@ -73,16 +72,13 @@ describe('OPA Policy Command', () => {
       }),
       status: 200,
     });
-    const { stdin, lastFrame } = render(<Policy options={options} />);
+    const { lastFrame } = render(<Policy options={options} />);
     const frameString = lastFrame()?.toString() ?? '';
     expect(frameString).toMatch(/Loading Token/u);
-    await delay(100);
-    expect(lastFrame()?.toString()).toMatch('Listing Policies on Opa Server=http://localhost:8181');
-    await delay(50);
-    expect(lastFrame()?.toString()).toMatch('Showing 2 of 2 policies:');
-    expect(lastFrame()?.toString()).toMatch('policy1');
-    expect(lastFrame()?.toString()).toMatch('policy2');
-    stdin.write(enter);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Showing 2 of 2 policies:'));
+    expect(lastFrame()).toContain('Listing Policies on Opa Server=http://localhost:8181');
+    expect(lastFrame()).toContain('policy1');
+    expect(lastFrame()).toContain('policy2');
   });
   it('should render the policy command with error', async () => {
     const options = {
@@ -93,9 +89,7 @@ describe('OPA Policy Command', () => {
     const { lastFrame } = render(<Policy options={options} />);
     const frameString = lastFrame()?.toString() ?? '';
     expect(frameString).toMatch(/Loading Token/u);
-    await delay(100);
-    expect(lastFrame()?.toString()).toMatch('Listing Policies on Opa Server=http://localhost:8181');
-    await delay(50);
-    expect(lastFrame()?.toString()).toMatch(/Request failed:/u);
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/Request failed:/u));
+    expect(lastFrame()).toContain('Listing Policies on Opa Server=http://localhost:8181');
   });
 });

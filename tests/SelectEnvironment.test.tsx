@@ -1,9 +1,9 @@
+import { selectNext } from '#tests/utils/selectNext.js';
 import React from 'react';
-import { render } from 'ink-testing-library';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import SelectEnvironment from '#src/components/SelectEnvironment.js';
 import { useEnvironmentApi } from '#src/hooks/useEnvironmentApi.js';
-import delay from 'delay';
 
 vi.mock('keytar', () => {
   const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
@@ -20,8 +20,7 @@ vi.mock('#src/hooks/useEnvironmentApi.js', () => ({
   useEnvironmentApi: vi.fn(),
 }));
 
-const enter = '\r';
-const arrowDown = '\u001B[B';
+afterEach(cleanup);
 
 describe('SelectEnvironment Component', () => {
   it('should display loading state initially', () => {
@@ -80,19 +79,9 @@ describe('SelectEnvironment Component', () => {
       />,
     );
 
-    await delay(50); // Allow async operation to complete
-
-    expect(lastFrame()).toMatch(/Select an environment/u);
-    expect(lastFrame()).toMatch(/Environment 1/u);
-    expect(lastFrame()).toMatch(/Environment 2/u);
-
-    // Simulate user input to select the second environment
-    stdin.write(arrowDown);
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-
-    expect(onComplete).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(lastFrame()).toContain('Select an environment'));
+    await selectNext({ stdin, lastFrame }, 'Environment 1', 'Environment 2');
+    await vi.waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
     expect(onComplete).toHaveBeenCalledWith({
       label: 'Environment 2',
       value: 'env2',
@@ -123,9 +112,7 @@ describe('SelectEnvironment Component', () => {
       />,
     );
 
-    await delay(50); // Allow async operation to complete
-
-    expect(onError).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
     expect(onError).toHaveBeenCalledWith(
       'Failed to load environments for project "Project 1". Reason: Network error. Please check your network connection or credentials and try again.',
     );
@@ -155,9 +142,7 @@ describe('SelectEnvironment Component', () => {
       />,
     );
 
-    await delay(50); // Allow async operation to complete
-
-    expect(lastFrame()).toMatch(/Select an environment/u);
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/Select an environment/u));
     expect(lastFrame()).not.toMatch(/Environment 1/u);
     expect(lastFrame()).not.toMatch(/Environment 2/u);
     expect(onError).not.toHaveBeenCalled();

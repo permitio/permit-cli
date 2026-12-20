@@ -1,8 +1,7 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import List from '#src/commands/env/template/list.js';
-import { describe, expect, it, vi } from 'vitest';
-import delay from 'delay';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
 vi.mock('keytar', () => {
@@ -59,12 +58,14 @@ vi.mock('#src/hooks/useApiKeyApi', async () => {
   };
 });
 
-describe('Apply Command', () => {
-  it('Should display the values', async () => {
-    const { stdout } = render(<List options={{ apiKey: demoPermitKey }}></List>);
-    await delay(50);
-    expect(stdout.lastFrame()).contains('Templates List');
-    expect(stdout.lastFrame()).contains('• fga-tradeoffs');
-    expect(stdout.lastFrame()).contains('• mesa-verde-banking-demo');
+afterEach(cleanup);
+
+describe('Template List Command', () => {
+  it('displays the bundled templates', async () => {
+    const { lastFrame } = render(<List options={{ apiKey: demoPermitKey }} />);
+    await vi.waitFor(() => expect(lastFrame()).toContain('fga-tradeoffs'));
+    expect(lastFrame()).toContain('Templates List');
+    expect(lastFrame()).toContain('• fga-tradeoffs');
+    expect(lastFrame()).toContain('• mesa-verde-banking-demo');
   });
 });

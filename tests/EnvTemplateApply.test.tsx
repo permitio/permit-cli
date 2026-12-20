@@ -1,8 +1,7 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import Apply from '#src/commands/env/template/apply.js';
-import { describe, expect, it, vi } from 'vitest';
-import delay from 'delay';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
 vi.mock('keytar', () => {
@@ -59,11 +58,12 @@ vi.mock('#src/hooks/useApiKeyApi', async () => {
   };
 });
 
-describe('Apply Command', () => {
-  it('Should display the values', async () => {
-    const { lastFrame } = render(<Apply options={{ apiKey: demoPermitKey }}></Apply>);
-    await delay(100);
-    expect(lastFrame()).toContain('fga-tradeoffs');
+afterEach(cleanup);
+
+describe('Template Apply Command', () => {
+  it('displays the bundled templates', async () => {
+    const { lastFrame } = render(<Apply options={{ apiKey: demoPermitKey }} />);
+    await vi.waitFor(() => expect(lastFrame()).toContain('fga-tradeoffs'));
     expect(lastFrame()).toContain('mesa-verde-banking-demo');
   });
 });

@@ -1,10 +1,10 @@
+import { setImmediate } from 'node:timers/promises';
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import { AuthProvider, useAuth } from '#src/components/AuthProvider.js';
 import { authCallbackServer, browserAuth, loadAuthToken } from '#src/lib/auth.js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Text } from 'ink';
-import delay from 'delay';
 import { getMockFetchResponse } from '#tests/utils.js';
 
 const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
@@ -31,7 +31,21 @@ vi.mock('keytar', () => {
   };
   return { ...keytar, default: keytar };
 });
-const enter = '\r';
+afterEach(cleanup);
+
+async function selectFirst(
+  lastFrame: ReturnType<typeof render>['lastFrame'],
+  stdin: ReturnType<typeof render>['stdin'],
+  prompt: string,
+  option: string,
+) {
+  await vi.waitFor(() => {
+    expect(lastFrame()).toContain(prompt);
+    expect(lastFrame()).toContain(option);
+  });
+  await setImmediate();
+  stdin.write('\r');
+}
 
 describe('AuthProvider', () => {
   it('should display loading text while loading token', async () => {
@@ -65,8 +79,7 @@ describe('AuthProvider', () => {
       </AuthProvider>,
     );
 
-    await delay(500);
-    expect(lastFrame()).toContain('Child Component');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Child Component'));
   });
 
   it('should throw an error when useAuth is called outside of AuthProvider', () => {
@@ -161,16 +174,9 @@ describe('AuthProvider', () => {
         <Text>Child Component</Text>
       </AuthProvider>,
     );
-    await delay(500);
-    expect(lastFrame()).toContain('Select an organization');
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(lastFrame()).toContain('Select a project');
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(lastFrame()).toContain('Child Component');
+    await selectFirst(lastFrame, stdin, 'Select an organization', 'OrganizationReadWithAPIKey 1');
+    await selectFirst(lastFrame, stdin, 'Select a project', 'Project 1');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Child Component'));
   });
 
   it('should display project if scope is environment', async () => {
@@ -263,19 +269,9 @@ describe('AuthProvider', () => {
         <Text>Child Component</Text>
       </AuthProvider>,
     );
-    await delay(500);
-    expect(lastFrame()).toContain('Select an organization');
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(lastFrame()).toContain('Select a project');
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(lastFrame()).toContain('Select an environment');
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(lastFrame()).toContain('Child Component');
+    await selectFirst(lastFrame, stdin, 'Select an organization', 'OrganizationReadWithAPIKey 1');
+    await selectFirst(lastFrame, stdin, 'Select a project', 'Project 1');
+    await selectFirst(lastFrame, stdin, 'Select an environment', 'Env 1');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Child Component'));
   });
 });

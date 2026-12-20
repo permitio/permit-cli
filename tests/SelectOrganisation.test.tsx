@@ -1,9 +1,9 @@
+import { selectNext } from '#tests/utils/selectNext.js';
 import React from 'react';
-import { render } from 'ink-testing-library';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import SelectOrganization from '#src/components/SelectOrganization.js';
 import { useOrganisationApi } from '#src/hooks/useOrganisationApi.js';
-import delay from 'delay';
 
 vi.mock('keytar', () => {
   const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
@@ -20,8 +20,7 @@ vi.mock('#src/hooks/useOrganisationApi.js', () => ({
   useOrganisationApi: vi.fn(),
 }));
 
-const enter = '\r';
-const arrowDown = '\u001B[B';
+afterEach(cleanup);
 
 describe('SelectOrganization Component', () => {
   it('should display loading state initially', () => {
@@ -74,19 +73,13 @@ describe('SelectOrganization Component', () => {
       />,
     );
 
-    await delay(50); // Allow async operation to complete
-
-    expect(lastFrame()).toMatch(/Select an organization/u);
-    expect(lastFrame()).toMatch(/OrganizationReadWithAPIKey 1/u);
-    expect(lastFrame()).toMatch(/OrganizationReadWithAPIKey 2/u);
-
-    // Simulate user input to select the second organization
-    stdin.write(arrowDown);
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-
-    expect(onComplete).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(lastFrame()).toContain('Select an organization'));
+    await selectNext(
+      { stdin, lastFrame },
+      'OrganizationReadWithAPIKey 1',
+      'OrganizationReadWithAPIKey 2',
+    );
+    await vi.waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
     expect(onComplete).toHaveBeenCalledWith({
       label: 'OrganizationReadWithAPIKey 2',
       value: 'org2',
@@ -114,9 +107,7 @@ describe('SelectOrganization Component', () => {
       />,
     );
 
-    await delay(50); // Allow async operation to complete
-
-    expect(onError).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
     expect(onError).toHaveBeenCalledWith(
       'Failed to load organizations. Reason: Network error. Please check your network connection or credentials and try again.',
     );
@@ -147,9 +138,7 @@ describe('SelectOrganization Component', () => {
       />,
     );
 
-    await delay(50); // Allow async operation to complete
-
-    expect(onComplete).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
     expect(onComplete).toHaveBeenCalledWith({
       label: 'OrganizationReadWithAPIKey 1',
       value: 'org1',
@@ -182,9 +171,7 @@ describe('SelectOrganization Component', () => {
       />,
     );
 
-    await delay(50); // Allow async operation to complete
-
-    expect(onError).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
     expect(onError).toHaveBeenCalledWith(
       'Organization "Unknown OrganizationReadWithAPIKey" not found. Please ensure the name is correct and try again.',
     );

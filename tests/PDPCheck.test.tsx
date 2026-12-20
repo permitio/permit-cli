@@ -1,7 +1,6 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import delay from 'delay';
 import Check from '#src/commands/pdp/check';
 import { useApiKeyApi } from '#src/hooks/useApiKeyApi';
 
@@ -38,6 +37,7 @@ describe('PDP Check Component', () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.restoreAllMocks(); // Restore all mocked modules after each test
   });
 
@@ -75,14 +75,10 @@ describe('PDP Check Component', () => {
     const { lastFrame } = render(<Check options={options} />);
     const frameString = lastFrame()?.toString() ?? '';
     expect(frameString).toMatch(/Loading Token/u);
-    await delay(100);
+    await vi.waitFor(() => expect(lastFrame()).toContain('ALLOWED'));
     expect(lastFrame()).toContain(
       `Checking user="testUser" action="testAction" resource="testResource" at tenant="testTenant"`,
     );
-
-    await delay(50);
-
-    expect(lastFrame()?.toString()).toContain('ALLOWED');
   });
 
   it('should render with the given options and deny access', async () => {
@@ -119,14 +115,10 @@ describe('PDP Check Component', () => {
     const { lastFrame } = render(<Check options={options} />);
     const frameString = lastFrame()?.toString() ?? '';
     expect(frameString).toMatch(/Loading Token/u);
-    await delay(100);
+    await vi.waitFor(() => expect(lastFrame()).toContain('DENIED'));
     expect(lastFrame()).toContain(
       `Checking user="testUser" action="testAction" resource="testResource" at tenant="testTenant"`,
     );
-
-    await delay(50);
-
-    expect(lastFrame()?.toString()).toContain('DENIED');
   });
 
   it('should render an error when fetch fails', async () => {
@@ -164,14 +156,10 @@ describe('PDP Check Component', () => {
     const { lastFrame } = render(<Check options={options} />);
     const frameString = lastFrame()?.toString() ?? '';
     expect(frameString).toMatch(/Loading Token/u);
-    await delay(100);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Error'));
     expect(lastFrame()).toContain(
       `Checking user="testUser" action="testAction" resource="testResource" at tenant="testTenant"`,
     );
-
-    await delay(100);
-
-    expect(lastFrame()?.toString()).toContain('Error');
   });
 
   it('should render with multiple resources and allow access', async () => {
@@ -208,13 +196,9 @@ describe('PDP Check Component', () => {
     const { lastFrame } = render(<Check options={options} />);
     const frameString = lastFrame()?.toString() ?? '';
     expect(frameString).toMatch(/Loading Token/u);
-    await delay(100);
+    await vi.waitFor(() => expect(lastFrame()).toContain('ALLOWED'));
     expect(lastFrame()).toContain(
       `Checking user="testUser" action="testAction" resource="testResourceType: testResourceKey" at\ntenant="testTenant"`,
     );
-
-    await delay(50);
-
-    expect(lastFrame()?.toString()).toContain('ALLOWED');
   });
 });

@@ -1,7 +1,6 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import delay from 'delay';
 import List from '#src/commands/api/users/list.js';
 import Assign from '#src/commands/api/users/assign.js';
 import Unassign from '#src/commands/api/users/unassign.js';
@@ -57,6 +56,8 @@ vi.mock('#src/lib/auth.js', async () => {
     loadAuthToken: vi.fn(() => demoPermitKey),
   };
 });
+
+afterEach(cleanup);
 
 describe('API Users List Command', () => {
   beforeEach(() => {
@@ -117,8 +118,7 @@ describe('API Users List Command', () => {
     const { lastFrame } = render(<List options={options} />);
     expect(lastFrame()?.toString()).toMatch(/Loading Token/u);
 
-    await delay(100);
-    expect(lastFrame()).toMatch(/Showing 1 items/u);
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/Showing 1 items/u));
   });
 
   it('should handle fetch errors', async () => {
@@ -157,8 +157,7 @@ describe('API Users List Command', () => {
 
     const { lastFrame } = render(<List options={options} />);
     expect(lastFrame()?.toString()).toMatch(/Loading Token/u);
-    await delay(100);
-    expect(lastFrame()?.toString()).toMatch(/Error/u);
+    await vi.waitFor(() => expect(lastFrame()?.toString()).toMatch(/Error/u));
   });
 });
 
@@ -187,8 +186,7 @@ describe('API Users Commands', () => {
       const { lastFrame } = render(<Assign options={options} />);
       expect(lastFrame()?.toString()).toMatch(/Loading Token/u);
 
-      await delay(100);
-      expect(lastFrame()).toMatch(/completed successfully/u);
+      await vi.waitFor(() => expect(lastFrame()).toMatch(/completed successfully/u));
     });
   });
 
@@ -211,8 +209,7 @@ describe('API Users Commands', () => {
       const { lastFrame } = render(<Unassign options={options} />);
       expect(lastFrame()?.toString()).toMatch(/Loading Token/u);
 
-      await delay(100);
-      expect(lastFrame()).toMatch(/completed successfully/u);
+      await vi.waitFor(() => expect(lastFrame()).toMatch(/completed successfully/u));
     });
   });
 });

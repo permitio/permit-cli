@@ -1,9 +1,9 @@
+import { selectNext } from '#tests/utils/selectNext.js';
 import React from 'react';
-import { render } from 'ink-testing-library';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import SelectProject from '#src/components/SelectProject.js';
 import { useProjectAPI } from '#src/hooks/useProjectAPI.js';
-import delay from 'delay';
 
 vi.mock('keytar', () => {
   const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
@@ -20,8 +20,7 @@ vi.mock('#src/hooks/useProjectAPI.js', () => ({
   useProjectAPI: vi.fn(),
 }));
 
-const enter = '\r';
-const arrowDown = '\u001B[B';
+afterEach(cleanup);
 
 describe('SelectProject Component', () => {
   it('should display loading state initially', () => {
@@ -74,19 +73,9 @@ describe('SelectProject Component', () => {
       />,
     );
 
-    await delay(50); // Allow async operation to complete
-
-    expect(lastFrame()).toMatch(/Select a project/u);
-    expect(lastFrame()).toMatch(/Project 1/u);
-    expect(lastFrame()).toMatch(/Project 2/u);
-
-    // Simulate user input to select the second project
-    stdin.write(arrowDown);
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-
-    expect(onComplete).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(lastFrame()).toContain('Select a project'));
+    await selectNext({ stdin, lastFrame }, 'Project 1', 'Project 2');
+    await vi.waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
     expect(onComplete).toHaveBeenCalledWith({
       label: 'Project 2',
       value: 'proj2',
@@ -114,9 +103,7 @@ describe('SelectProject Component', () => {
       />,
     );
 
-    await delay(50); // Allow async operation to complete
-
-    expect(onError).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
     expect(onError).toHaveBeenCalledWith(
       'Failed to load projects. Reason: Network error. Please check your network connection or credentials and try again.',
     );
@@ -143,9 +130,7 @@ describe('SelectProject Component', () => {
       />,
     );
 
-    await delay(50); // Allow async operation to complete
-
-    expect(lastFrame()).toMatch(/Select a project/u);
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/Select a project/u));
     expect(lastFrame()).not.toMatch(/Project 1/u);
     expect(lastFrame()).not.toMatch(/Project 2/u);
     expect(onError).not.toHaveBeenCalled();

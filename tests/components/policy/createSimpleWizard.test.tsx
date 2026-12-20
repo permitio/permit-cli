@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import CreateSimpleWizard from '#src/components/policy/CreateSimpleWizard';
 import { useAuth } from '#src/components/AuthProvider.js';
 import { useResourcesApi } from '#src/hooks/useResourcesApi.js';
@@ -7,7 +7,7 @@ import { useRolesApi } from '#src/hooks/useRolesApi.js';
 import { ResourceInput } from '#src/components/policy/ResourceInput.js';
 import { ActionInput } from '#src/components/policy/ActionsInput.js';
 import { RoleInput } from '#src/components/policy/RoleInput.js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Text } from 'ink';
 
 // Mock the hooks and components
@@ -35,9 +35,6 @@ vi.mock('#src/components/policy/RoleInput.js', () => ({
   RoleInput: vi.fn(() => <Text>RoleInput Mock</Text>),
 }));
 
-// Mock process.exit
-const mockExit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
-
 describe('CreateSimpleWizard', () => {
   const apiKey = 'test-api-key';
   const projectId = 'test-project-id';
@@ -45,8 +42,14 @@ describe('CreateSimpleWizard', () => {
   const mockCreateBulkResources = vi.fn();
   const mockCreateBulkRoles = vi.fn();
 
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
 
     // Setup default mocks
     vi.mocked(useAuth).mockReturnValue({
@@ -163,7 +166,8 @@ describe('CreateSimpleWizard', () => {
     await vi.waitFor(() =>
       expect(lastFrame()).toContain('[Error] Failed to create policy: API failure'),
     );
-    expect(mockExit).toHaveBeenCalledWith(1);
+    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(1));
+    expect(process.exit).toHaveBeenCalledOnce();
   });
 
   it('shows success message when APIs complete successfully', async () => {
@@ -190,7 +194,8 @@ describe('CreateSimpleWizard', () => {
     await vi.waitFor(() =>
       expect(lastFrame()).toContain('[Success] Policy table created successfully'),
     );
-    expect(mockExit).toHaveBeenCalledWith(0);
+    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(0));
+    expect(process.exit).toHaveBeenCalledOnce();
 
     // Verify API calls were made with correct data
     expect(mockCreateBulkResources).toHaveBeenCalledWith([

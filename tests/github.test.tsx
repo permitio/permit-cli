@@ -1,5 +1,5 @@
 import { setImmediate } from 'node:timers/promises';
-import { stripVTControlCharacters } from 'node:util';
+import { selectNext } from '#tests/utils/selectNext.js';
 import React from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import RepositoryKey from '#src/components/gitops/RepositoryKey.js';
@@ -89,8 +89,6 @@ vi.mock('#src/hooks/useApiKeyApi', async () => {
 });
 
 const enter = '\r';
-
-const arrowDown = '\u001B[B';
 
 afterEach(cleanup);
 
@@ -451,13 +449,7 @@ describe('GitHub Complete Flow', () => {
       expect(lastFrame()).toContain('Loading Token');
       await vi.waitFor(() => expect(lastFrame()).toContain('Project 2'));
       expect(lastFrame()).toContain('GitOps Configuration Wizard - GitHub');
-      await setImmediate();
-      const frame = () => stripVTControlCharacters(lastFrame() ?? '');
-      await vi.waitFor(() => expect(frame()).toMatch(/\S +Project 1/u));
-      stdin.write(arrowDown);
-      await vi.waitFor(() => expect(frame()).toMatch(/\S +Project 2/u));
-      await setImmediate();
-      stdin.write(enter);
+      await selectNext({ stdin, lastFrame }, 'Project 1', 'Project 2');
 
       await vi.waitFor(() => expect(lastFrame()).toContain('Enter Your RepositoryKey :'));
       await submitInput(stdin, lastFrame, 'repo3');
