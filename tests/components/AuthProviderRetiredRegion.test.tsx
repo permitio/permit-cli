@@ -1,13 +1,11 @@
 import React from 'react';
 import { render } from 'ink-testing-library';
 import { Text } from 'ink';
-import delay from 'delay';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as keytar from 'keytar';
 import { AuthProvider } from '#src/components/AuthProvider.js';
 import { loadAuthToken } from '#src/lib/auth.js';
 import { EU_REGION_RETIRED_MESSAGE, setRegion } from '#src/config.js';
-import { getMockFetchResponse } from '#tests/utils.js';
 
 const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
 
@@ -62,7 +60,7 @@ describe('AuthProvider with a retired region saved', () => {
         <Text>Child Component</Text>
       </AuthProvider>,
     );
-    await delay(100);
+    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(1));
 
     expect(squash(lastFrame())).toContain(squash(EU_REGION_RETIRED_MESSAGE));
     expect(lastFrame()).not.toContain('Child Component');
@@ -79,7 +77,7 @@ describe('AuthProvider with a retired region saved', () => {
         <Text>Child Component</Text>
       </AuthProvider>,
     );
-    await delay(100);
+    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(1));
 
     expect(squash(lastFrame())).toContain(squash(EU_REGION_RETIRED_MESSAGE));
     expect(lastFrame()).not.toContain('Child Component');
@@ -89,27 +87,24 @@ describe('AuthProvider with a retired region saved', () => {
 
   it('still uses the US API when us is saved', async () => {
     storedRegion('us');
-    (fetch as any).mockResolvedValueOnce({
-      ...getMockFetchResponse(),
-      ok: true,
-      json: async () => ({
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({
         environment_id: 'env1',
         project_id: 'proj1',
         organization_id: 'org1',
       }),
-      status: 200,
-    });
+    );
 
     const { lastFrame } = render(
       <AuthProvider>
         <Text>Child Component</Text>
       </AuthProvider>,
     );
-    await delay(200);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Child Component'));
 
     expect(lastFrame()).toContain('Child Component');
     expect(fetch).toHaveBeenCalled();
-    const request = (fetch as any).mock.calls[0][0];
+    const request = vi.mocked(fetch).mock.calls[0][0];
     const url = typeof request === 'string' ? request : request.url;
     expect(url.startsWith('https://api.permit.io/')).toBe(true);
     expect(exitSpy).not.toHaveBeenCalled();

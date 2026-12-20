@@ -5,7 +5,6 @@ import { AuthProvider, useAuth } from '#src/components/AuthProvider.js';
 import { authCallbackServer, browserAuth, loadAuthToken } from '#src/lib/auth.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Text } from 'ink';
-import { getMockFetchResponse } from '#tests/utils.js';
 
 const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
 
@@ -62,16 +61,13 @@ describe('AuthProvider', () => {
 
   it('should display children when token is loaded successfully', async () => {
     (loadAuthToken as any).mockResolvedValue(demoPermitKey);
-    (fetch as any).mockResolvedValueOnce({
-      ...getMockFetchResponse(),
-      ok: true,
-      json: async () => ({
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({
         environment_id: 'env1',
         project_id: 'proj1',
         organization_id: 'org1',
       }),
-      status: 200,
-    });
+    );
 
     const { lastFrame } = render(
       <AuthProvider>
@@ -101,74 +97,34 @@ describe('AuthProvider', () => {
     (loadAuthToken as any).mockRejectedValue(new Error('Failed to load token'));
     vi.mocked(browserAuth).mockResolvedValue('verifier');
     vi.mocked(authCallbackServer).mockResolvedValue('browser_token');
-    (fetch as any)
-      .mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        ok: true,
-        status: 200,
-        headers: {
-          getSetCookie: () => ['cookie_value'],
-        },
-        json: async () => ({}),
-        error: null,
-      })
-      .mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        ok: true,
-        status: 200,
-        error: null,
-        json: async () => [
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json({}, { headers: { 'Set-Cookie': 'cookie_value' } }))
+      .mockResolvedValueOnce(
+        Response.json([
           { id: 'org1', name: 'OrganizationReadWithAPIKey 1' },
           { id: 'org2', name: 'OrganizationReadWithAPIKey 2' },
-        ],
-      })
-      .mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        ok: true,
-        status: 200,
-        headers: {
-          getSetCookie: () => ['cookie_value'],
-        },
-        json: async () => ({}),
-        error: null,
-      })
-      .mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        ok: true,
-        status: 200,
-        error: null,
-        json: async () => [
+        ]),
+      )
+      .mockResolvedValueOnce(Response.json({}, { headers: { 'Set-Cookie': 'cookie_value' } }))
+      .mockResolvedValueOnce(
+        Response.json([
           { id: 'proj1', name: 'Project 1' },
           { id: 'proj2', name: 'Project 2' },
-        ],
-      })
-      .mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        ok: true,
-        status: 200,
-        error: null,
-        json: async () => ({
+        ]),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
           data: [{ id: 'mock-id' }],
         }),
-      })
-      .mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        ok: true,
-        status: 200,
-        error: null,
-        json: async () => ({ id: 'mock-id' }),
-      })
-      .mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        ok: true,
-        status: 200,
-        error: null,
-        json: async () => ({
+      )
+      .mockResolvedValueOnce(Response.json({ id: 'mock-id' }))
+      .mockResolvedValueOnce(
+        Response.json({
           secret: 'secret',
           project_id: 'proj_id',
           organization_id: 'organization_id',
         }),
-      });
+      );
     const { stdin, lastFrame } = render(
       <AuthProvider scope={'project'}>
         <Text>Child Component</Text>
@@ -184,86 +140,44 @@ describe('AuthProvider', () => {
     vi.mocked(browserAuth).mockResolvedValue('verifier');
     vi.mocked(authCallbackServer).mockResolvedValue('browser_token');
 
-    (fetch as any)
-      .mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        ok: true,
-        status: 200,
-        headers: {
-          getSetCookie: () => ['cookie_value'],
-        },
-        json: async () => ({}),
-        error: null,
-      })
-      .mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        ok: true,
-        status: 200,
-        error: null,
-        json: async () => [
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json({}, { headers: { 'Set-Cookie': 'cookie_value' } }))
+      .mockResolvedValueOnce(
+        Response.json([
           { id: 'org1', name: 'OrganizationReadWithAPIKey 1' },
           { id: 'org2', name: 'OrganizationReadWithAPIKey 2' },
-        ],
-      })
-      .mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        ok: true,
-        status: 200,
-        headers: {
-          getSetCookie: () => ['cookie_value'],
-        },
-        json: async () => ({}),
-        error: null,
-      })
-      .mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        ok: true,
-        status: 200,
-        error: null,
-        json: async () => [
+        ]),
+      )
+      .mockResolvedValueOnce(Response.json({}, { headers: { 'Set-Cookie': 'cookie_value' } }))
+      .mockResolvedValueOnce(
+        Response.json([
           { id: 'proj1', name: 'Project 1' },
           { id: 'proj2', name: 'Project 2' },
-        ],
-      })
-      .mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        ok: true,
-        status: 200,
-        error: null,
-        json: async () => [
+        ]),
+      )
+      .mockResolvedValueOnce(
+        Response.json([
           { id: 'env1', name: 'Env 1' },
           { id: 'env2', name: 'Env 2' },
-        ],
-      })
-      .mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        ok: true,
-        status: 200,
-        error: null,
-        json: async () => ({
+        ]),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
           secret: 'super-secret',
         }),
-      })
-      .mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        ok: true,
-        status: 200,
-        error: null,
-        json: async () => ({
+      )
+      .mockResolvedValueOnce(
+        Response.json({
           data: [{ id: 'mock-id' }],
         }),
-      })
-      .mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        ok: true,
-        status: 200,
-        error: null,
-        json: async () => ({
+      )
+      .mockResolvedValueOnce(
+        Response.json({
           secret: 'secret',
           project_id: 'proj_id',
           organization_id: 'organization_id_',
         }),
-      });
+      );
     const { stdin, lastFrame } = render(
       <AuthProvider scope={'environment'}>
         <Text>Child Component</Text>

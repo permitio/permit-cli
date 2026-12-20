@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { render } from 'ink-testing-library';
 import { Text } from 'ink';
-import { getMockFetchResponse } from '#tests/utils.js';
 
 globalThis.fetch = vi.fn();
 
@@ -17,13 +16,12 @@ describe('usePolicyGitReposApi', () => {
     const TestComponent = () => {
       const { getRepoList } = usePolicyGitReposApi();
 
-      (fetch as any).mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        json: async () => [
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json([
           { status: 'active', key: 'repo1' },
           { status: 'active', key: 'repo2' },
-        ],
-      });
+        ]),
+      );
 
       const fetchRepoList = async () => {
         const { data: repos } = await getRepoList('project_id');
@@ -45,12 +43,11 @@ describe('usePolicyGitReposApi', () => {
     const TestComponent = () => {
       const { configurePermit } = usePolicyGitReposApi();
 
-      (fetch as any).mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        json: async () => ({
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({
           status: 'valid',
         }),
-      });
+      );
 
       const doConfigurePermit = async () => {
         const { data } = await configurePermit('', {

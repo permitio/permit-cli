@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { render } from 'ink-testing-library';
 import { Text } from 'ink';
-import { getMockFetchResponse } from '#tests/utils.js';
 
 globalThis.fetch = vi.fn();
 
@@ -20,10 +19,7 @@ describe('useMemberApi', () => {
         role: 'member',
       };
 
-      (fetch as any).mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        json: async () => ({ success: true }),
-      });
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ success: true }));
 
       const inviteMember = async () => {
         const { data: result } = await inviteNewMember(body, 'dummy_name', 'dummy_email');
@@ -49,10 +45,9 @@ describe('useMemberApi', () => {
         role: 'member',
       };
 
-      (fetch as any).mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        json: async () => {},
-      });
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({ detail: 'Request failed' }, { status: 409 }),
+      );
 
       const inviteMember = async () => {
         const { data: result } = await inviteNewMember(body, 'dummy_name', 'dummy_email');

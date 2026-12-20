@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { render } from 'ink-testing-library';
 import { Text } from 'ink';
-import { getMockFetchResponse } from '#tests/utils.js';
 
 globalThis.fetch = vi.fn();
 
@@ -16,9 +15,8 @@ describe('useProjectAPI', () => {
     const TestComponent = () => {
       const { getProjects } = useProjectAPI();
 
-      (fetch as any).mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        json: async () => [
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json([
           {
             key: 'project-key',
             id: 'project-id',
@@ -29,8 +27,8 @@ describe('useProjectAPI', () => {
             settings: {},
             active_policy_repo_id: 'policy-id',
           },
-        ],
-      });
+        ]),
+      );
 
       const fetchProjects = async () => {
         const { data: projects } = await getProjects();
@@ -52,7 +50,7 @@ describe('useProjectAPI', () => {
     const TestComponent = () => {
       const { getProjects } = useProjectAPI();
 
-      (fetch as any).mockRejectedValueOnce(new Error('Failed to fetch projects'));
+      vi.mocked(fetch).mockRejectedValueOnce(new Error('Failed to fetch projects'));
 
       const fetchProjects = async () => {
         try {

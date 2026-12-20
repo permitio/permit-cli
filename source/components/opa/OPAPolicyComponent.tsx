@@ -59,12 +59,9 @@ export default function OPAPolicyComponent({ options }: OpaPolicyProps) {
     value: i.id,
   }));
 
-  const fuse = new Fuse(policyItems, {
-    keys: ['label', 'id'],
-    minMatchCharLength: 0,
-  });
-  const filtered = fuse.search(selectionFilter).map(i => i.item);
-  const view = filtered.length === 0 ? policyItems : filtered;
+  const view = selectionFilter
+    ? new Fuse(policyItems, { keys: ['label'] }).search(selectionFilter).map(match => match.item)
+    : policyItems;
 
   const handleSelection = (selectedValue: string) => {
     const selectedPolicy = res.result.result.find(policy => policy.id === selectedValue);
@@ -91,11 +88,11 @@ export default function OPAPolicyComponent({ options }: OpaPolicyProps) {
                     setSelection(selectedPolicy);
                   }}
                   onChange={setSelectionFilter}
-                  suggestions={policyItems.map(i => i.label)}
+                  suggestions={view.map(i => i.label)}
                 />
               </Box>
               <Box padding={2} flexDirection="column" gap={1}>
-                <Select options={policyItems} onChange={handleSelection} />
+                {view.length > 0 && <Select options={view} onChange={handleSelection} />}
               </Box>
             </>
           )}

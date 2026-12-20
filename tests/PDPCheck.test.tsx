@@ -1,8 +1,8 @@
 import React from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import Check from '#src/commands/pdp/check';
-import { useApiKeyApi } from '#src/hooks/useApiKeyApi';
+import Check from '#src/commands/pdp/check.js';
+import { useApiKeyApi } from '#src/hooks/useApiKeyApi.js';
 
 const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
 
@@ -42,13 +42,7 @@ describe('PDP Check Component', () => {
   });
 
   it('should render with the given options and allow access', async () => {
-    (fetch as any).mockResolvedValue({
-      ok: true,
-      status: 200,
-      statusText: 'OK',
-      headers: new Headers({ 'Content-Type': 'application/json' }),
-      json: async () => ({ allow: true }),
-    });
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ allow: true }));
 
     vi.mocked(useApiKeyApi).mockReturnValue({
       validateApiKeyScope: vi.fn(() =>
@@ -82,13 +76,7 @@ describe('PDP Check Component', () => {
   });
 
   it('should render with the given options and deny access', async () => {
-    (fetch as any).mockResolvedValue({
-      ok: true,
-      status: 200,
-      statusText: 'OK',
-      headers: new Headers({ 'Content-Type': 'application/json' }),
-      json: async () => ({ allow: false }),
-    });
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ allow: false }));
 
     vi.mocked(useApiKeyApi).mockReturnValue({
       validateApiKeyScope: vi.fn(() =>
@@ -121,15 +109,14 @@ describe('PDP Check Component', () => {
     );
   });
 
-  it('should render an error when fetch fails', async () => {
-    (fetch as any).mockResolvedValueOnce({
-      ok: false,
-      status: 200,
-      statusText: 'OK',
-      headers: new Headers({ 'Content-Type': 'application/json' }),
-      json: async () => {},
-      text: async () => JSON.stringify('Error'), // Some clients might call `text()`
-    });
+  it.each([
+    ['forbidden', Response.json('Forbidden', { status: 403 }), 'Forbidden'],
+    ['empty error', new Response(null, { status: 503 }), 'HTTP 503'],
+    ['no content', new Response(null, { status: 204 }), 'Missing or invalid PDP decision'],
+    ['empty body', new Response(null), 'Missing or invalid PDP decision'],
+    ['invalid decision', Response.json({ allow: 'false' }), 'Missing or invalid PDP decision'],
+  ] as const)('reports a %s response', async (_scenario, response, message) => {
+    vi.mocked(fetch).mockResolvedValueOnce(response);
 
     vi.mocked(useApiKeyApi).mockReturnValue({
       validateApiKeyScope: vi.fn(() =>
@@ -156,20 +143,15 @@ describe('PDP Check Component', () => {
     const { lastFrame } = render(<Check options={options} />);
     const frameString = lastFrame()?.toString() ?? '';
     expect(frameString).toMatch(/Loading Token/u);
-    await vi.waitFor(() => expect(lastFrame()).toContain('Error'));
+    await vi.waitFor(() => expect(lastFrame()).toContain(`Request failed: ${message}`));
+    expect(lastFrame()).not.toMatch(/ALLOWED|DENIED/u);
     expect(lastFrame()).toContain(
       `Checking user="testUser" action="testAction" resource="testResource" at tenant="testTenant"`,
     );
   });
 
   it('should render with multiple resources and allow access', async () => {
-    (fetch as any).mockResolvedValue({
-      ok: true,
-      status: 200,
-      statusText: 'OK',
-      headers: new Headers({ 'Content-Type': 'application/json' }),
-      json: async () => ({ allow: true }),
-    });
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ allow: true }));
 
     vi.mocked(useApiKeyApi).mockReturnValue({
       validateApiKeyScope: vi.fn(() =>

@@ -41,18 +41,22 @@ export default function PDPCheckComponent({ options }: PDPCheckProps) {
           },
           action: options.action,
         };
-        const { data, response } = await getAllowedCheck(
-          body as AuthorizationQuery,
-          options.pdpurl,
-        );
+        const {
+          data,
+          response,
+          error: requestError,
+        } = await getAllowedCheck(body as AuthorizationQuery, options.pdpurl);
 
         if (!response.ok) {
-          const errorText = await response.text();
-          setError(errorText);
+          setError(requestError || `HTTP ${response.status}`);
+          return;
+        }
+        if (typeof data?.allow !== 'boolean') {
+          setError('Missing or invalid PDP decision');
           return;
         }
 
-        setRes({ allow: data?.allow });
+        setRes({ allow: data.allow });
       } catch (error_) {
         if (error_ instanceof Error) {
           setError(error_.message);
