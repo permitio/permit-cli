@@ -33,7 +33,7 @@
     "@apidevtools/swagger-parser": "10.1.1",
     "@inkjs/ui": "2.0.0",
     "@scaleway/random-name": "5.1.1",
-    "chalk": "5.3.0",
+    "chalk": "6.0.1",
     "cli-table": "0.3.11",
     "clipboardy": "4.0.0",
     "fuse.js": "7.0.0",
