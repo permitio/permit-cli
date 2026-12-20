@@ -1,141 +1,94 @@
+import { setImmediate } from 'node:timers/promises';
 import React from 'react';
-import { render } from 'ink-testing-library';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
-import SignupComponent from '../../source/components/signup/SignupComponent.js';
-import { useOrganisationApi } from '../../source/hooks/useOrganisationApi.js';
-import delay from 'delay';
-import * as keytar from 'keytar';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import SignupComponent from '#src/components/signup/SignupComponent.js';
+import { useOrganisationApi } from '#src/hooks/useOrganisationApi.js';
 
-vi.mock('keytar', () => {
-	const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
-
-	const keytar = {
-		setPassword: vi.fn().mockResolvedValue(() => {
-			return demoPermitKey;
-		}),
-		getPassword: vi.fn().mockResolvedValue(() => {
-			return demoPermitKey;
-		}),
-		deletePassword: vi.fn().mockResolvedValue(demoPermitKey),
-	};
-	return { ...keytar, default: keytar };
-});
-
-vi.mock('../../source/hooks/useOrganisationApi.js', () => ({
-	useOrganisationApi: vi.fn(() => ({
-		createOrg: vi.fn(),
-	})),
-}));
-
-const enter = '\r';
+vi.mock('@scaleway/random-name', () => ({ default: () => 'Demo Workspace' }));
+vi.mock('#src/hooks/useOrganisationApi.js', () => ({ useOrganisationApi: vi.fn() }));
 
 describe('SignupComponent', () => {
-	let mockOnSuccess: () => void;
-	let mockCreateOrg: ReturnType<typeof vi.fn>;
+  const mockOnSuccess = vi.fn();
+  const mockCreateOrg = vi.fn();
 
-	beforeEach(() => {
-		mockOnSuccess = vi.fn();
-		mockCreateOrg = vi.fn();
-		(useOrganisationApi as jest.Mock).mockReturnValue({
-			createOrg: mockCreateOrg,
-		});
-	});
+  beforeEach(() => {
+    mockOnSuccess.mockClear();
+    mockCreateOrg.mockReset().mockResolvedValue({ error: null });
+    vi.mocked(useOrganisationApi).mockReturnValue({
+      createOrg: mockCreateOrg,
+      getOrg: vi.fn(),
+      getOrgs: vi.fn(),
+    });
+  });
 
-	it('should display the default organization name and allow confirmation', async () => {
-		const { lastFrame, stdin } = render(
-			<SignupComponent
-				accessToken="mock-access-token"
-				onSuccess={mockOnSuccess}
-			/>,
-		);
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
 
-		expect(lastFrame()).toMatch(/Welcome! Create your Workspace/);
-		expect(lastFrame()).toMatch(/Use the default organization name:/);
+  it('should display the default organization name and allow confirmation', async () => {
+    const { lastFrame, stdin } = render(
+      <SignupComponent accessToken="mock-access-token" onSuccess={mockOnSuccess} />,
+    );
 
-		// Confirm the default organization name
-		stdin.write('y');
-		stdin.write(enter);
-		await delay(50);
-	});
+    expect(lastFrame()).toContain('Welcome! Create your Workspace');
+    expect(lastFrame()).toContain('Use the default organization name: Demo Workspace');
+    stdin.write('y');
 
-	it('should allow the user to enter a custom organization name', async () => {
-		mockCreateOrg.mockResolvedValue({ error: null });
+    await vi.waitFor(() => expect(lastFrame()).toContain('Organization: Demo_Workspace created'));
+    expect(mockCreateOrg.mock.calls).toEqual([
+      [{ key: 'Demo_Workspace', name: 'Demo_Workspace' }, 'mock-access-token', undefined],
+    ]);
+  });
 
-		const { lastFrame, stdin } = render(
-			<SignupComponent
-				accessToken="mock-access-token"
-				onSuccess={mockOnSuccess}
-			/>,
-		);
+  it('should allow the user to enter a custom organization name', async () => {
+    const { lastFrame, stdin } = render(
+      <SignupComponent accessToken="mock-access-token" onSuccess={mockOnSuccess} />,
+    );
 
-		expect(lastFrame()).toMatch(/Welcome! Create your Workspace/);
-		await delay(50);
-		// Cancel the default name confirmation
-		stdin.write('n');
-		// stdin.write(enter);
-		await delay(50);
+    stdin.write('n');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Enter your organization name'));
+    await setImmediate();
+    stdin.write('custom-org');
+    await vi.waitFor(() => expect(lastFrame()).toContain('custom-org'));
+    stdin.write('\r');
 
-		expect(lastFrame()).toMatch(/Enter your organization name/);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Organization: customorg created'));
+    expect(mockCreateOrg.mock.calls).toEqual([
+      [{ key: 'customorg', name: 'customorg' }, 'mock-access-token', undefined],
+    ]);
+  });
 
-		// Submit a custom name
-		const customName = 'custom-org';
-		stdin.write(customName);
-		stdin.write(enter);
-		await delay(50);
-	});
+  it('should display a spinner while creating an organization', async () => {
+    mockCreateOrg.mockReturnValue(new Promise(() => {}));
+    const { lastFrame, stdin } = render(
+      <SignupComponent accessToken="mock-access-token" onSuccess={mockOnSuccess} />,
+    );
 
-	it('should display a spinner while creating an organization', async () => {
-		mockCreateOrg.mockImplementation(() => new Promise(() => {})); // Never resolve
-		const { lastFrame, stdin } = render(
-			<SignupComponent
-				accessToken="mock-access-token"
-				onSuccess={mockOnSuccess}
-			/>,
-		);
+    stdin.write('y');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Creating your organization'));
+    expect(mockOnSuccess).not.toHaveBeenCalled();
+  });
 
-		// Confirm the default organization name
-		await delay(50);
-		stdin.write('y');
-		// stdin.write(enter);
-		await delay(50);
+  it('should handle errors and display an error message', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    mockCreateOrg.mockResolvedValue({ error: 'Mock error' });
+    const { lastFrame, stdin } = render(
+      <SignupComponent accessToken="mock-access-token" onSuccess={mockOnSuccess} />,
+    );
 
-		expect(lastFrame()).toMatch(/Creating your organization/);
-	});
+    stdin.write('y');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Mock error'));
+    expect(mockOnSuccess).not.toHaveBeenCalled();
+  });
 
-	it('should handle errors and display an error message', async () => {
-		mockCreateOrg.mockResolvedValue({ error: 'Mock error' });
+  it('should call onSuccess after successful organization creation', async () => {
+    const { stdin } = render(
+      <SignupComponent accessToken="mock-access-token" onSuccess={mockOnSuccess} />,
+    );
 
-		const { lastFrame, stdin } = render(
-			<SignupComponent
-				accessToken="mock-access-token"
-				onSuccess={mockOnSuccess}
-			/>,
-		);
-
-		// Confirm the default organization name
-		await delay(50);
-		stdin.write('y');
-		// stdin.write(enter);
-		await delay(50);
-
-		expect(lastFrame()).toMatch(/Mock error/);
-	});
-
-	it('should call onSuccess after successful organization creation', async () => {
-		mockCreateOrg.mockResolvedValue({ error: null });
-
-		const { stdin } = render(
-			<SignupComponent
-				accessToken="mock-access-token"
-				onSuccess={mockOnSuccess}
-			/>,
-		);
-
-		// Confirm the default organization name
-		await delay(50);
-		stdin.write('y');
-		await delay(50);
-
-		expect(mockOnSuccess).toHaveBeenCalledOnce();
-	});
+    stdin.write('y');
+    await vi.waitFor(() => expect(mockOnSuccess).toHaveBeenCalledOnce());
+  });
 });

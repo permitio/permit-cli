@@ -28,7 +28,7 @@ public class DemoApplication {
         // init the permit SDK
         this.permit = new Permit(
             new PermitConfig.Builder(
-              "{{API_KEY}}"
+              System.getenv("PERMIT_API_KEY")
             )
               .withPdpAddress("http://localhost:7766")
               .withDebugMode(true)

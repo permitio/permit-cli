@@ -1,78 +1,45 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useAuth } from '../../AuthProvider.js';
+import React, { useEffect, useState } from 'react';
 import { Text } from 'ink';
 import {
-	generateJestSample,
-	generatePytestSample,
-	generateVitestSample,
-} from '../../../utils/codeSnippets.js';
-import { saveFile } from '../../../utils/fileSaver.js';
-import Spinner from 'ink-spinner';
+  generateJestSample,
+  generatePytestSample,
+  generateVitestSample,
+} from '#src/utils/codeSnippets.js';
+import { saveFile } from '#src/utils/fileSaver.js';
+import Spinner from '#src/components/Spinner.js';
 
-type frameworkProps = {
-	framework: 'jest' | 'pytest' | 'vitest';
-	configPath?: string;
-	path?: string;
-	pdpUrl?: string;
+const generators = {
+  jest: generateJestSample,
+  pytest: generatePytestSample,
+  vitest: generateVitestSample,
 };
 
-export function CodeSampleComponent({
-	framework,
-	configPath,
-	path,
-	pdpUrl,
-}: frameworkProps) {
-	const [code, setCode] = useState<string | undefined>(undefined);
-	const [state, setState] = useState<'loading' | 'done'>('loading');
-	const [error, setError] = useState<string | undefined>(undefined);
-	const auth = useAuth();
+interface Props {
+  framework: keyof typeof generators;
+  configPath?: string | undefined;
+  path?: string | undefined;
+  pdpUrl?: string;
+}
 
-	useEffect(() => {
-		if (error || state === 'done') {
-			process.exit(1);
-		}
-	}, [error, state]);
+export function CodeSampleComponent({ framework, configPath, path, pdpUrl }: Props) {
+  const code = generators[framework](pdpUrl, configPath);
+  const [result, setResult] = useState<Awaited<ReturnType<typeof saveFile>>>();
 
-	useEffect(() => {
-		if (auth.loading) return;
-		if (framework === 'jest') {
-			setCode(generateJestSample(pdpUrl, configPath, auth.authToken));
-		} else if (framework === 'pytest') {
-			setCode(generatePytestSample(pdpUrl, configPath, auth.authToken));
-		} else if (framework === 'vitest') {
-			setCode(generateVitestSample(pdpUrl, configPath, auth.authToken));
-		}
-		if (!path) {
-			setState('done');
-		}
-	}, [auth, framework, configPath, path, pdpUrl, state]);
+  useEffect(() => {
+    if (path) void saveFile(path, code).then(setResult);
+  }, [code, path]);
 
-	const saveCodeTOPath = useCallback(async () => {
-		const { error } = await saveFile(path ?? '', code ?? '');
-		if (error) {
-			setError(error);
-		}
-		setState('done');
-	}, [code, path]);
+  useEffect(() => {
+    if (!path || result) process.exitCode = result?.error ? 1 : 0;
+  }, [path, result]);
 
-	useEffect(() => {
-		if (code && path) {
-			saveCodeTOPath();
-		} else if (code) {
-			setState('done');
-		}
-	}, [code, path, saveCodeTOPath]);
+  if (!path) return <Text>{code}</Text>;
+  if (result?.error) return <Text color="red">{result.error}</Text>;
+  if (result) return <Text>Code sample saved to {path}</Text>;
 
-	return (
-		<>
-			{state === 'loading' && (
-				<Text>
-					Building <Spinner />
-				</Text>
-			)}
-			{path && state === 'done' && <Text>Code Sample saved to {path}</Text>}
-			{state === 'done' && !path && <Text>{code}</Text>}
-			{error && <Text>{error}</Text>}
-		</>
-	);
+  return (
+    <Text>
+      Building <Spinner />
+    </Text>
+  );
 }

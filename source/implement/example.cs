@@ -23,7 +23,8 @@ HttpListenerResponse resp = ctx.Response;
                 // in a real app, you would typically decode the user id from a JWT token
                 UserKey user = new UserKey("{{USER_ID}}", "{{FIRST_NAME}}", "{{LAST_NAME}}", "{{EMAIL}}");
                 // init Permit SDK
-                string clientToken = "{{API_KEY}}";
+                string clientToken =
+                    Environment.GetEnvironmentVariable("PERMIT_API_KEY");
                 Permit permit = new Permit(
                     clientToken,
                     "http://localhost:7766"

@@ -31,17 +31,7 @@ services:
     volumes:
       - ./sample_data/mysql_init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test:
-        [
-          'CMD',
-          'mysqladmin',
-          'ping',
-          '-h',
-          'localhost',
-          '-u',
-          'testuser',
-          '-ptestpass',
-        ]
+      test: ['CMD', 'mysqladmin', 'ping', '-h', 'localhost', '-u', 'testuser', '-ptestpass']
       interval: 5s
       timeout: 5s
       retries: 5

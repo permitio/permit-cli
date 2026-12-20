@@ -1,15 +1,20 @@
 terraform {
   required_providers {
     permitio = {
-      source = "permitio/permit-io"
+      source  = "permitio/permit-io"
       version = "~> 0.0.12"
     }
   }
 }
 
+variable "permit_api_key" {
+  type      = string
+  sensitive = true
+}
+
 provider "permitio" {
-  api_url = {{API_URL}}
-  api_key = {{API_KEY}}
+  api_url = "https://api.permit.io"
+  api_key = var.permit_api_key
 }
 
 # Resources
@@ -69,7 +74,7 @@ resource "permitio_role" "Comment__Author" {
   resource    = permitio_resource.Comment.key
   permissions = ["create", "read"]
 
-  depends_on  = [permitio_resource.Comment]
+  depends_on = [permitio_resource.Comment]
 }
 resource "permitio_role" "Moderator" {
   key         = "Moderator"
@@ -77,7 +82,7 @@ resource "permitio_role" "Moderator" {
   resource    = permitio_resource.Comment.key
   permissions = ["update", "create", "delete", "read"]
 
-  depends_on  = [permitio_resource.Comment]
+  depends_on = [permitio_resource.Comment]
 }
 resource "permitio_role" "Post__Author" {
   key         = "Author"
@@ -85,35 +90,35 @@ resource "permitio_role" "Post__Author" {
   resource    = permitio_resource.Post.key
   permissions = ["update", "read", "create", "delete"]
 
-  depends_on  = [permitio_resource.Post]
+  depends_on = [permitio_resource.Post]
 }
 resource "permitio_role" "Admin" {
   key         = "Admin"
   name        = "Admin"
   permissions = ["Post:read", "Comment:create", "Post:update", "Post:create", "Post:delete", "Comment:update", "Comment:read", "Comment:delete"]
 
-  depends_on  = [permitio_resource.Post, permitio_resource.Comment]
+  depends_on = [permitio_resource.Post, permitio_resource.Comment]
 }
 resource "permitio_role" "Reader" {
   key         = "Reader"
   name        = "Reader"
   permissions = ["Comment:create", "Comment:read"]
 
-  depends_on  = [permitio_resource.Comment]
+  depends_on = [permitio_resource.Comment]
 }
 resource "permitio_role" "Author" {
   key         = "Author"
   name        = "Author"
   permissions = ["Comment:read", "Post:read", "Post:create"]
 
-  depends_on  = [permitio_resource.Comment, permitio_resource.Post]
+  depends_on = [permitio_resource.Comment, permitio_resource.Post]
 }
 resource "permitio_role" "PremiumReader" {
   key         = "PremiumReader"
   name        = "Premium Reader"
   permissions = ["Comment:read", "Post:read"]
 
-  depends_on  = [permitio_resource.Comment, permitio_resource.Post]
+  depends_on = [permitio_resource.Comment, permitio_resource.Post]
 }
 
 # Relations
@@ -130,23 +135,23 @@ resource "permitio_relation" "Post_Comment" {
 
 # Resource Sets
 resource "permitio_resource_set" "Free_Post" {
-  name        = "Free Post"
-  key         = "Free_Post"
-  resource    = permitio_resource.Post.key
-  conditions  = jsonencode({
-  "allOf": [
-    {
-      "allOf": [
-        {
-          "resource.premium": {
-            "equals": false
+  name     = "Free Post"
+  key      = "Free_Post"
+  resource = permitio_resource.Post.key
+  conditions = jsonencode({
+    "allOf" : [
+      {
+        "allOf" : [
+          {
+            "resource.premium" : {
+              "equals" : false
+            }
           }
-        }
-      ]
-    }
-  ]
-})
-  depends_on  = [
+        ]
+      }
+    ]
+  })
+  depends_on = [
     permitio_resource.Post
   ]
 }

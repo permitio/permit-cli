@@ -1,170 +1,150 @@
+import { selectNext } from '#tests/utils/selectNext.js';
 import React from 'react';
-import { render } from 'ink-testing-library';
-import { describe, it, expect, vi } from 'vitest';
-import SelectEnvironment from '../source/components/SelectEnvironment.js';
-import { useEnvironmentApi } from '../source/hooks/useEnvironmentApi.js';
-import delay from 'delay';
-import * as keytar from 'keytar';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import SelectEnvironment from '#src/components/SelectEnvironment.js';
+import { useEnvironmentApi } from '#src/hooks/useEnvironmentApi.js';
 
 vi.mock('keytar', () => {
-	const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
+  const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
 
-	const keytar = {
-		setPassword: vi.fn().mockResolvedValue(() => {
-			return demoPermitKey;
-		}),
-		getPassword: vi.fn().mockResolvedValue(() => {
-			return demoPermitKey;
-		}),
-		deletePassword: vi.fn().mockResolvedValue(demoPermitKey),
-	};
-	return { ...keytar, default: keytar };
+  const keytar = {
+    setPassword: vi.fn().mockResolvedValue(() => demoPermitKey),
+    getPassword: vi.fn().mockResolvedValue(() => demoPermitKey),
+    deletePassword: vi.fn().mockResolvedValue(demoPermitKey),
+  };
+  return { ...keytar, default: keytar };
 });
 
-vi.mock('../source/hooks/useEnvironmentApi.js', () => ({
-	useEnvironmentApi: vi.fn(),
+vi.mock('#src/hooks/useEnvironmentApi.js', () => ({
+  useEnvironmentApi: vi.fn(),
 }));
 
-const enter = '\r';
-const arrowDown = '\u001B[B';
+afterEach(cleanup);
 
 describe('SelectEnvironment Component', () => {
-	it('should display loading state initially', () => {
-		const mockGetEnvironments = vi.fn(() =>
-			Promise.resolve({
-				data: [
-					{ id: 'env1', name: 'Environment 1' },
-					{ id: 'env2', name: 'Environment 2' },
-				],
-				error: null,
-			}),
-		);
-		(useEnvironmentApi as ReturnType<typeof vi.fn>).mockReturnValue({
-			getEnvironments: mockGetEnvironments,
-		});
+  it('should display loading state initially', () => {
+    const mockGetEnvironments = vi.fn(() =>
+      Promise.resolve({
+        data: [
+          { id: 'env1', name: 'Environment 1' },
+          { id: 'env2', name: 'Environment 2' },
+        ],
+        error: null,
+      }),
+    );
+    (useEnvironmentApi as ReturnType<typeof vi.fn>).mockReturnValue({
+      getEnvironments: mockGetEnvironments,
+    });
 
-		const activeProject = { label: 'Project 1', value: 'proj1' };
+    const activeProject = { label: 'Project 1', value: 'proj1' };
 
-		const { lastFrame } = render(
-			<SelectEnvironment
-				accessToken="test_token"
-				cookie="test_cookie"
-				activeProject={activeProject}
-				onComplete={vi.fn()}
-				onError={vi.fn()}
-			/>,
-		);
+    const { lastFrame } = render(
+      <SelectEnvironment
+        accessToken="test_token"
+        cookie="test_cookie"
+        activeProject={activeProject}
+        onComplete={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
 
-		expect(lastFrame()).toMatch(/Loading Environments.../);
-	});
+    expect(lastFrame()).toMatch(/Loading Environments.../u);
+  });
 
-	it('should display environments after loading', async () => {
-		const mockGetEnvironments = vi.fn(() =>
-			Promise.resolve({
-				data: [
-					{ id: 'env1', name: 'Environment 1' },
-					{ id: 'env2', name: 'Environment 2' },
-				],
-				error: null,
-			}),
-		);
-		(useEnvironmentApi as ReturnType<typeof vi.fn>).mockReturnValue({
-			getEnvironments: mockGetEnvironments,
-		});
+  it('should display environments after loading', async () => {
+    const mockGetEnvironments = vi.fn(() =>
+      Promise.resolve({
+        data: [
+          { id: 'env1', name: 'Environment 1' },
+          { id: 'env2', name: 'Environment 2' },
+        ],
+        error: null,
+      }),
+    );
+    (useEnvironmentApi as ReturnType<typeof vi.fn>).mockReturnValue({
+      getEnvironments: mockGetEnvironments,
+    });
 
-		const onComplete = vi.fn();
-		const activeProject = { label: 'Project 1', value: 'proj1' };
+    const onComplete = vi.fn();
+    const activeProject = { label: 'Project 1', value: 'proj1' };
 
-		const { stdin, lastFrame } = render(
-			<SelectEnvironment
-				accessToken="test_token"
-				cookie="test_cookie"
-				activeProject={activeProject}
-				onComplete={onComplete}
-				onError={vi.fn()}
-			/>,
-		);
+    const { stdin, lastFrame } = render(
+      <SelectEnvironment
+        accessToken="test_token"
+        cookie="test_cookie"
+        activeProject={activeProject}
+        onComplete={onComplete}
+        onError={vi.fn()}
+      />,
+    );
 
-		await delay(50); // Allow async operation to complete
+    await vi.waitFor(() => expect(lastFrame()).toContain('Select an environment'));
+    await selectNext({ stdin, lastFrame }, 'Environment 1', 'Environment 2');
+    await vi.waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
+    expect(onComplete).toHaveBeenCalledWith({
+      label: 'Environment 2',
+      value: 'env2',
+    });
+  });
 
-		expect(lastFrame()).toMatch(/Select an environment/);
-		expect(lastFrame()).toMatch(/Environment 1/);
-		expect(lastFrame()).toMatch(/Environment 2/);
+  it('should handle errors when fetching environments fails', async () => {
+    const mockGetEnvironments = vi.fn(() =>
+      Promise.resolve({
+        data: undefined,
+        error: 'Network error',
+      }),
+    );
+    (useEnvironmentApi as ReturnType<typeof vi.fn>).mockReturnValue({
+      getEnvironments: mockGetEnvironments,
+    });
 
-		// Simulate user input to select the second environment
-		stdin.write(arrowDown);
-		await delay(50);
-		stdin.write(enter);
-		await delay(50);
+    const onError = vi.fn();
+    const activeProject = { label: 'Project 1', value: 'proj1' };
 
-		expect(onComplete).toHaveBeenCalledOnce();
-		expect(onComplete).toHaveBeenCalledWith({
-			label: 'Environment 2',
-			value: 'env2',
-		});
-	});
+    render(
+      <SelectEnvironment
+        accessToken="test_token"
+        cookie="test_cookie"
+        activeProject={activeProject}
+        onComplete={vi.fn()}
+        onError={onError}
+      />,
+    );
 
-	it('should handle errors when fetching environments fails', async () => {
-		const mockGetEnvironments = vi.fn(() =>
-			Promise.resolve({
-				data: undefined,
-				error: 'Network error',
-			}),
-		);
-		(useEnvironmentApi as ReturnType<typeof vi.fn>).mockReturnValue({
-			getEnvironments: mockGetEnvironments,
-		});
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
+    expect(onError).toHaveBeenCalledWith(
+      'Failed to load environments for project "Project 1". Reason: Network error. Please check your network connection or credentials and try again.',
+    );
+  });
 
-		const onError = vi.fn();
-		const activeProject = { label: 'Project 1', value: 'proj1' };
+  it('should handle empty environment list gracefully', async () => {
+    const mockGetEnvironments = vi.fn(() =>
+      Promise.resolve({
+        data: [],
+        error: null,
+      }),
+    );
+    (useEnvironmentApi as ReturnType<typeof vi.fn>).mockReturnValue({
+      getEnvironments: mockGetEnvironments,
+    });
 
-		render(
-			<SelectEnvironment
-				accessToken="test_token"
-				cookie="test_cookie"
-				activeProject={activeProject}
-				onComplete={vi.fn()}
-				onError={onError}
-			/>,
-		);
+    const onError = vi.fn();
+    const activeProject = { label: 'Project 1', value: 'proj1' };
 
-		await delay(50); // Allow async operation to complete
+    const { lastFrame } = render(
+      <SelectEnvironment
+        accessToken="test_token"
+        cookie="test_cookie"
+        activeProject={activeProject}
+        onComplete={vi.fn()}
+        onError={onError}
+      />,
+    );
 
-		expect(onError).toHaveBeenCalledOnce();
-		expect(onError).toHaveBeenCalledWith(
-			'Failed to load environments for project "Project 1". Reason: Network error. Please check your network connection or credentials and try again.',
-		);
-	});
-
-	it('should handle empty environment list gracefully', async () => {
-		const mockGetEnvironments = vi.fn(() =>
-			Promise.resolve({
-				data: [],
-				error: null,
-			}),
-		);
-		(useEnvironmentApi as ReturnType<typeof vi.fn>).mockReturnValue({
-			getEnvironments: mockGetEnvironments,
-		});
-
-		const onError = vi.fn();
-		const activeProject = { label: 'Project 1', value: 'proj1' };
-
-		const { lastFrame } = render(
-			<SelectEnvironment
-				accessToken="test_token"
-				cookie="test_cookie"
-				activeProject={activeProject}
-				onComplete={vi.fn()}
-				onError={onError}
-			/>,
-		);
-
-		await delay(50); // Allow async operation to complete
-
-		expect(lastFrame()).toMatch(/Select an environment/);
-		expect(lastFrame()).not.toMatch(/Environment 1/);
-		expect(lastFrame()).not.toMatch(/Environment 2/);
-		expect(onError).not.toHaveBeenCalled();
-	});
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/Select an environment/u));
+    expect(lastFrame()).not.toMatch(/Environment 1/u);
+    expect(lastFrame()).not.toMatch(/Environment 2/u);
+    expect(onError).not.toHaveBeenCalled();
+  });
 });

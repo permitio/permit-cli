@@ -27,7 +27,7 @@
 
 ## New Command Details (if applicable)
 
-- [ ] Command is placed in the `src/commands` directory
+- [ ] Command is placed in the `source/commands` directory
 - [ ] Command file contains only argument configuration and a root command component
 - [ ] Command is wrapped with the `AuthProvider` component
 - [ ] Command has an optional `apiKey` argument

@@ -1,27 +1,28 @@
 import React from 'react';
-import { AuthProvider } from '../components/AuthProvider.js';
+import { AuthProvider } from '#src/components/AuthProvider.js';
 import { option } from 'pastel';
-import zod, { type infer as zInfer } from 'zod';
-import InitWizardComponent from '../components/init/InitWizardComponent.js';
+import zod from 'zod';
+import type { infer as zInfer } from 'zod';
+import InitWizardComponent from '#src/components/init/InitWizardComponent.js';
 
 export const description =
-	'A wizard to take users through all the steps, from configuring policy to enforcing it.';
+  'A wizard to take users through all the steps, from configuring policy to enforcing it.';
 
 export const options = zod.object({
-	apiKey: zod
-		.string()
-		.optional()
-		.describe(option({ description: 'Your Permit.io API key' })),
+  apiKey: zod
+    .string()
+    .optional()
+    .describe(option({ description: 'Your Permit.io API key' })),
 });
 
-type Props = {
-	options: zInfer<typeof options>;
-};
+interface Props {
+  options: zInfer<typeof options>;
+}
 
-export default function Init({ options }: Props) {
-	return (
-		<AuthProvider permit_key={options.apiKey} scope={'environment'}>
-			<InitWizardComponent options={options} />
-		</AuthProvider>
-	);
+export default function Init({ options: args }: Props) {
+  return (
+    <AuthProvider permit_key={args.apiKey} scope={'environment'}>
+      <InitWizardComponent options={args} />
+    </AuthProvider>
+  );
 }

@@ -1,15 +1,20 @@
 terraform {
   required_providers {
     permitio = {
-      source = "permitio/permit-io"
+      source  = "permitio/permit-io"
       version = "~> 0.0.14"
     }
   }
 }
 
+variable "permit_api_key" {
+  type      = string
+  sensitive = true
+}
+
 provider "permitio" {
-  api_url = {{API_URL}}
-  api_key = {{API_KEY}}
+  api_url = "https://api.permit.io"
+  api_key = var.permit_api_key
 }
 
 # Resources
@@ -37,7 +42,7 @@ resource "permitio_resource" "comment" {
 }
 resource "permitio_resource" "post" {
   name        = "post"
-  description = "resource representing a post entity and its access actions" 
+  description = "resource representing a post entity and its access actions"
   key         = "post"
 
   actions = {
@@ -69,7 +74,7 @@ resource "permitio_role" "comment__editor" {
   resource    = permitio_resource.comment.key
   permissions = ["update", "create", "read"]
 
-  depends_on  = [permitio_resource.comment]
+  depends_on = [permitio_resource.comment]
 }
 resource "permitio_role" "post__admin" {
   key         = "admin"
@@ -77,7 +82,7 @@ resource "permitio_role" "post__admin" {
   resource    = permitio_resource.post.key
   permissions = ["update", "delete", "create", "read"]
 
-  depends_on  = [permitio_resource.post]
+  depends_on = [permitio_resource.post]
 }
 resource "permitio_role" "post__editor" {
   key         = "editor"
@@ -85,14 +90,14 @@ resource "permitio_role" "post__editor" {
   resource    = permitio_resource.post.key
   permissions = ["create", "read", "update"]
 
-  depends_on  = [permitio_resource.post]
+  depends_on = [permitio_resource.post]
 }
 resource "permitio_role" "reader" {
   key         = "reader"
   name        = "reader"
   permissions = ["post:read"]
 
-  depends_on  = [permitio_resource.post]
+  depends_on = [permitio_resource.post]
 }
 
 # Relations
@@ -109,23 +114,23 @@ resource "permitio_relation" "post_comment" {
 
 # Resource Sets
 resource "permitio_resource_set" "premium" {
-  name        = "premium"
-  key         = "premium"
-  resource    = permitio_resource.post.key
-  conditions  = jsonencode({
-  "allOf": [
-    {
-      "allOf": [
-        {
-          "resource.premium": {
-            "equals": "true"
+  name     = "premium"
+  key      = "premium"
+  resource = permitio_resource.post.key
+  conditions = jsonencode({
+    "allOf" : [
+      {
+        "allOf" : [
+          {
+            "resource.premium" : {
+              "equals" : "true"
+            }
           }
-        }
-      ]
-    }
-  ]
-})
-  depends_on  = [
+        ]
+      }
+    ]
+  })
+  depends_on = [
     permitio_resource.post
   ]
 }

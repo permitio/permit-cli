@@ -1,158 +1,138 @@
+import { selectNext } from '#tests/utils/selectNext.js';
 import React from 'react';
-import { render } from 'ink-testing-library';
-import { describe, it, expect, vi } from 'vitest';
-import SelectProject from '../source/components/SelectProject.js';
-import { useProjectAPI } from '../source/hooks/useProjectAPI.js';
-import delay from 'delay';
-import * as keytar from 'keytar';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import SelectProject from '#src/components/SelectProject.js';
+import { useProjectAPI } from '#src/hooks/useProjectAPI.js';
 
 vi.mock('keytar', () => {
-	const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
+  const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
 
-	const keytar = {
-		setPassword: vi.fn().mockResolvedValue(() => {
-			return demoPermitKey;
-		}),
-		getPassword: vi.fn().mockResolvedValue(() => {
-			return demoPermitKey;
-		}),
-		deletePassword: vi.fn().mockResolvedValue(demoPermitKey),
-	};
-	return { ...keytar, default: keytar };
+  const keytar = {
+    setPassword: vi.fn().mockResolvedValue(() => demoPermitKey),
+    getPassword: vi.fn().mockResolvedValue(() => demoPermitKey),
+    deletePassword: vi.fn().mockResolvedValue(demoPermitKey),
+  };
+  return { ...keytar, default: keytar };
 });
 
-vi.mock('../source/hooks/useProjectAPI.js', () => ({
-	useProjectAPI: vi.fn(),
+vi.mock('#src/hooks/useProjectAPI.js', () => ({
+  useProjectAPI: vi.fn(),
 }));
 
-const enter = '\r';
-const arrowDown = '\u001B[B';
+afterEach(cleanup);
 
 describe('SelectProject Component', () => {
-	it('should display loading state initially', () => {
-		const mockGetProjects = vi.fn(() =>
-			Promise.resolve({
-				data: [
-					{ id: 'proj1', name: 'Project 1' },
-					{ id: 'proj2', name: 'Project 2' },
-				],
-				error: null,
-			}),
-		);
-		(useProjectAPI as ReturnType<typeof vi.fn>).mockReturnValue({
-			getProjects: mockGetProjects,
-		});
+  it('should display loading state initially', () => {
+    const mockGetProjects = vi.fn(() =>
+      Promise.resolve({
+        data: [
+          { id: 'proj1', name: 'Project 1' },
+          { id: 'proj2', name: 'Project 2' },
+        ],
+        error: null,
+      }),
+    );
+    (useProjectAPI as ReturnType<typeof vi.fn>).mockReturnValue({
+      getProjects: mockGetProjects,
+    });
 
-		const { lastFrame } = render(
-			<SelectProject
-				accessToken="test_token"
-				cookie="test_cookie"
-				onComplete={vi.fn()}
-				onError={vi.fn()}
-			/>,
-		);
+    const { lastFrame } = render(
+      <SelectProject
+        accessToken="test_token"
+        cookie="test_cookie"
+        onComplete={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
 
-		expect(lastFrame()).toMatch(/Loading Projects.../);
-	});
+    expect(lastFrame()).toMatch(/Loading Projects.../u);
+  });
 
-	it('should display projects after loading', async () => {
-		const mockGetProjects = vi.fn(() =>
-			Promise.resolve({
-				data: [
-					{ id: 'proj1', name: 'Project 1' },
-					{ id: 'proj2', name: 'Project 2' },
-				],
-				error: null,
-			}),
-		);
-		(useProjectAPI as ReturnType<typeof vi.fn>).mockReturnValue({
-			getProjects: mockGetProjects,
-		});
+  it('should display projects after loading', async () => {
+    const mockGetProjects = vi.fn(() =>
+      Promise.resolve({
+        data: [
+          { id: 'proj1', name: 'Project 1' },
+          { id: 'proj2', name: 'Project 2' },
+        ],
+        error: null,
+      }),
+    );
+    (useProjectAPI as ReturnType<typeof vi.fn>).mockReturnValue({
+      getProjects: mockGetProjects,
+    });
 
-		const onComplete = vi.fn();
-		const { stdin, lastFrame } = render(
-			<SelectProject
-				accessToken="test_token"
-				cookie="test_cookie"
-				onComplete={onComplete}
-				onError={vi.fn()}
-			/>,
-		);
+    const onComplete = vi.fn();
+    const { stdin, lastFrame } = render(
+      <SelectProject
+        accessToken="test_token"
+        cookie="test_cookie"
+        onComplete={onComplete}
+        onError={vi.fn()}
+      />,
+    );
 
-		await delay(50); // Allow async operation to complete
+    await vi.waitFor(() => expect(lastFrame()).toContain('Select a project'));
+    await selectNext({ stdin, lastFrame }, 'Project 1', 'Project 2');
+    await vi.waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
+    expect(onComplete).toHaveBeenCalledWith({
+      label: 'Project 2',
+      value: 'proj2',
+    });
+  });
 
-		expect(lastFrame()).toMatch(/Select a project/);
-		expect(lastFrame()).toMatch(/Project 1/);
-		expect(lastFrame()).toMatch(/Project 2/);
+  it('should handle errors when fetching projects fails', async () => {
+    const mockGetProjects = vi.fn(() =>
+      Promise.resolve({
+        data: null,
+        error: 'Network error',
+      }),
+    );
+    (useProjectAPI as ReturnType<typeof vi.fn>).mockReturnValue({
+      getProjects: mockGetProjects,
+    });
 
-		// Simulate user input to select the second project
-		stdin.write(arrowDown);
-		await delay(50);
-		stdin.write(enter);
-		await delay(50);
+    const onError = vi.fn();
+    render(
+      <SelectProject
+        accessToken="test_token"
+        cookie="test_cookie"
+        onComplete={vi.fn()}
+        onError={onError}
+      />,
+    );
 
-		expect(onComplete).toHaveBeenCalledOnce();
-		expect(onComplete).toHaveBeenCalledWith({
-			label: 'Project 2',
-			value: 'proj2',
-		});
-	});
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
+    expect(onError).toHaveBeenCalledWith(
+      'Failed to load projects. Reason: Network error. Please check your network connection or credentials and try again.',
+    );
+  });
 
-	it('should handle errors when fetching projects fails', async () => {
-		const mockGetProjects = vi.fn(() =>
-			Promise.resolve({
-				data: null,
-				error: 'Network error',
-			}),
-		);
-		(useProjectAPI as ReturnType<typeof vi.fn>).mockReturnValue({
-			getProjects: mockGetProjects,
-		});
+  it('should handle empty project list gracefully', async () => {
+    const mockGetProjects = vi.fn(() =>
+      Promise.resolve({
+        data: [],
+        error: null,
+      }),
+    );
+    (useProjectAPI as ReturnType<typeof vi.fn>).mockReturnValue({
+      getProjects: mockGetProjects,
+    });
 
-		const onError = vi.fn();
-		render(
-			<SelectProject
-				accessToken="test_token"
-				cookie="test_cookie"
-				onComplete={vi.fn()}
-				onError={onError}
-			/>,
-		);
+    const onError = vi.fn();
+    const { lastFrame } = render(
+      <SelectProject
+        accessToken="test_token"
+        cookie="test_cookie"
+        onComplete={vi.fn()}
+        onError={onError}
+      />,
+    );
 
-		await delay(50); // Allow async operation to complete
-
-		expect(onError).toHaveBeenCalledOnce();
-		expect(onError).toHaveBeenCalledWith(
-			'Failed to load projects. Reason: Network error. Please check your network connection or credentials and try again.',
-		);
-	});
-
-	it('should handle empty project list gracefully', async () => {
-		const mockGetProjects = vi.fn(() =>
-			Promise.resolve({
-				data: [],
-				error: null,
-			}),
-		);
-		(useProjectAPI as ReturnType<typeof vi.fn>).mockReturnValue({
-			getProjects: mockGetProjects,
-		});
-
-		const onError = vi.fn();
-		const { lastFrame } = render(
-			<SelectProject
-				accessToken="test_token"
-				cookie="test_cookie"
-				onComplete={vi.fn()}
-				onError={onError}
-			/>,
-		);
-
-		await delay(50); // Allow async operation to complete
-
-		expect(lastFrame()).toMatch(/Select a project/);
-		expect(lastFrame()).not.toMatch(/Project 1/);
-		expect(lastFrame()).not.toMatch(/Project 2/);
-		expect(onError).not.toHaveBeenCalled();
-	});
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/Select a project/u));
+    expect(lastFrame()).not.toMatch(/Project 1/u);
+    expect(lastFrame()).not.toMatch(/Project 2/u);
+    expect(onError).not.toHaveBeenCalled();
+  });
 });

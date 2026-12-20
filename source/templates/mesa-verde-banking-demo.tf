@@ -7,9 +7,14 @@ terraform {
   }
 }
 
+variable "permit_api_key" {
+  type      = string
+  sensitive = true
+}
+
 provider "permitio" {
-  api_url = {{API_URL}}
-  api_key = {{API_KEY}}
+  api_url = "https://api.permit.io"
+  api_key = var.permit_api_key
 }
 
 resource "permitio_resource" "Wire_Transfer" {
@@ -159,20 +164,20 @@ resource "permitio_resource_set" "Large_Wire" {
 }
 
 resource "permitio_user_attribute" "location" {
-  key  = "location"
-  type = "string"
+  key         = "location"
+  type        = "string"
   description = "Location of the user"
 }
 
 resource "permitio_user_attribute" "strongAuth" {
-  key = "strongAuth"
-  type = "bool"
+  key         = "strongAuth"
+  type        = "bool"
   description = "Strong Auth enabled"
 }
 
 resource "permitio_user_attribute" "country" {
-  key = "country"
-  type = "string"
+  key         = "country"
+  type        = "string"
   description = "User permanent country"
 }
 

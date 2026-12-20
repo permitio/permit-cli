@@ -1,93 +1,78 @@
+import { setImmediate } from 'node:timers/promises';
 import React from 'react';
-import { render } from 'ink-testing-library';
-import { describe, it, vi, expect, Mock, beforeEach } from 'vitest';
-import { Text } from 'ink';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Text, useInput } from 'ink';
+import PolicyStepComponent from '#src/components/init/PolicyStepComponent.js';
 
-// Module to test
-import PolicyStepComponent from '../../../source/components/init/PolicyStepComponent.js';
+vi.mock('#src/components/policy/CreateSimpleWizard.js', () => ({
+  default: ({ onComplete }: { onComplete: (resource: string, action: string) => void }) => {
+    useInput(() => onComplete('resource-id', 'create'));
+    return <Text>SimpleComponent</Text>;
+  },
+}));
 
-// Controlled props mock holders
-let CreateSimpleWizardMockProps: any = null;
-let ApplyComponentMockProps: any = null;
-
-// Sleep util for async waiting
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
-// MOCKING: CreateSimpleWizard
-vi.mock('../../../source/components/policy/CreateSimpleWizard.js', () => {
-	const mockFn = vi.fn(props => {
-		CreateSimpleWizardMockProps = props;
-		return <Text>SimpleComponent</Text>;
-	});
-	return { default: mockFn };
-});
-
-// MOCKING: ApplyComponent
-vi.mock('../../../source/components/env/template/ApplyComponent.js', () => {
-	const mockFn = vi.fn(props => {
-		ApplyComponentMockProps = props;
-		return <Text>TemplateComponent</Text>;
-	});
-	return { default: mockFn };
-});
+vi.mock('#src/components/env/template/ApplyComponent.js', () => ({
+  default: ({ onError }: { onError: (message: string) => void }) => {
+    useInput(() => onError('Manual error triggered'));
+    return <Text>TemplateComponent</Text>;
+  },
+}));
 
 describe('PolicyStepComponent', () => {
-	let mockOnComplete: Mock;
-	let mockOnError: Mock;
+  const mockOnComplete = vi.fn();
+  const mockOnError = vi.fn();
 
-	beforeEach(() => {
-		mockOnComplete = vi.fn();
-		mockOnError = vi.fn();
-	});
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
 
-	it('renders the initial policy setup UI', () => {
-		const { lastFrame } = render(
-			<PolicyStepComponent onComplete={mockOnComplete} onError={mockOnError} />,
-		);
-		expect(lastFrame()).toContain('Policy Setup:');
-	});
+  afterEach(cleanup);
 
-	it('renders simple policy creation after enter press', async () => {
-		const { lastFrame, stdin } = render(
-			<PolicyStepComponent onComplete={mockOnComplete} onError={mockOnError} />,
-		);
-		await sleep(100);
-		stdin.write('\r'); // Select first item
-		await sleep(100);
-		expect(lastFrame()).toContain('SimpleComponent');
-	});
+  async function chooseWizard(template: boolean) {
+    const { lastFrame, stdin } = render(
+      <PolicyStepComponent onComplete={mockOnComplete} onError={mockOnError} />,
+    );
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/❯ +Create a simple policy/u));
+    await setImmediate();
+    if (template) {
+      stdin.write('\u001B[B');
+      await vi.waitFor(() => expect(lastFrame()).toMatch(/❯ +Use a template/u));
+      await setImmediate();
+    }
+    stdin.write('\r');
+    const name = template ? 'TemplateComponent' : 'SimpleComponent';
+    await vi.waitFor(() => expect(lastFrame()).toContain(name));
+    await setImmediate();
+    return stdin;
+  }
 
-	it('renders template policy creation after arrow down and enter', async () => {
-		const { lastFrame, stdin } = render(
-			<PolicyStepComponent onComplete={mockOnComplete} onError={mockOnError} />,
-		);
-		await sleep(100);
-		stdin.write('\x1b[B'); // Arrow down
-		await sleep(100);
-		stdin.write('\r'); // Enter
-		await sleep(100);
-		expect(lastFrame()).toContain('TemplateComponent');
-	});
+  it('renders the initial policy setup UI', () => {
+    const { lastFrame } = render(
+      <PolicyStepComponent onComplete={mockOnComplete} onError={mockOnError} />,
+    );
+    expect(lastFrame()).toContain('Policy Setup:');
+  });
 
-	it('calls onError handler when ApplyComponent throws', async () => {
-		render(
-			<PolicyStepComponent onComplete={mockOnComplete} onError={mockOnError} />,
-		);
-		await sleep(100);
+  it('renders simple policy creation after enter press', async () => {
+    await chooseWizard(false);
+  });
 
-		// Simulate error thrown inside ApplyComponent
-		ApplyComponentMockProps.onError('Manual error triggered');
-		expect(mockOnComplete).not.toHaveBeenCalled();
-	});
+  it('renders template policy creation after arrow down and enter', async () => {
+    await chooseWizard(true);
+  });
 
-	it('calls onComplete handler from CreateSimpleWizard', async () => {
-		render(
-			<PolicyStepComponent onComplete={mockOnComplete} onError={mockOnError} />,
-		);
-		await sleep(100);
+  it('calls onError when the template wizard reports an error', async () => {
+    const stdin = await chooseWizard(true);
+    stdin.write('\r');
+    await vi.waitFor(() => expect(mockOnError).toHaveBeenCalledWith('Manual error triggered'));
+    expect(mockOnComplete).not.toHaveBeenCalled();
+  });
 
-		// Simulate success from wizard
-		CreateSimpleWizardMockProps.onComplete('resource-id', 'create');
-		expect(mockOnError).not.toHaveBeenCalled();
-	});
+  it('calls onComplete with the action and resource from the simple wizard', async () => {
+    const stdin = await chooseWizard(false);
+    stdin.write('\r');
+    await vi.waitFor(() => expect(mockOnComplete).toHaveBeenCalledWith('create', 'resource-id'));
+    expect(mockOnError).not.toHaveBeenCalled();
+  });
 });

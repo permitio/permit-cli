@@ -1,4 +1,4 @@
-import asyncio
+import os
 
 from permit import Permit
 from fastapi import FastAPI, status, HTTPException
@@ -8,7 +8,7 @@ app = FastAPI()
 
 permit = Permit(
     pdp="http://localhost:7766",  
-    token="{{API_KEY}}",
+    token=os.environ["PERMIT_API_KEY"],
 )
 
 user = {

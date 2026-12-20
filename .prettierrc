@@ -1,9 +1,0 @@
-{
-	"useTabs": true,
-	"semi": true,
-	"singleQuote": true,
-	"quoteProps": "as-needed",
-	"bracketSpacing": true,
-	"arrowParens": "avoid",
-	"trailingComma": "all"
-}

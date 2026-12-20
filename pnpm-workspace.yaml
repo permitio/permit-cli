@@ -1,0 +1,8 @@
+engineStrict: true
+ignoreScripts: true
+minimumReleaseAge: 10080
+savePrefix: ''
+pmOnFail: error
+packages:
+  # The OpenAPI generator uses the TypeScript 5 compiler API.
+  - scripts/codegen

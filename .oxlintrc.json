@@ -1,0 +1,268 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "import", "unicorn"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "pedantic": "warn",
+    "style": "warn"
+  },
+  "ignorePatterns": [
+    "dist/**",
+    "coverage/**",
+    "source/lib/api/*.d.ts",
+    "source/implement/**",
+    ".claude/**"
+  ],
+  "env": {
+    "builtin": true,
+    "node": true,
+    "vitest": true
+  },
+  "rules": {
+    "no-unused-vars": [
+      "error",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_",
+        "caughtErrorsIgnorePattern": "^_"
+      }
+    ],
+    "func-style": [
+      "warn",
+      "declaration",
+      {
+        "allowArrowFunctions": true
+      }
+    ],
+    "max-params": ["warn", 5],
+    "one-var": ["warn", "never"],
+    "sort-imports": [
+      "warn",
+      {
+        "ignoreDeclarationSort": true,
+        "ignoreCase": true
+      }
+    ],
+    "import/consistent-type-specifier-style": ["warn", "prefer-top-level"],
+    "curly": ["warn", "multi-line"],
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": ["../**"],
+            "message": "Use #src/ for CLI imports."
+          }
+        ]
+      }
+    ],
+    "import/exports-last": "off",
+    "import/group-exports": "off",
+    "import/no-named-export": "off",
+    "import/no-nodejs-modules": "off",
+    "import/prefer-default-export": "off",
+    "init-declarations": "off",
+    "typescript/method-signature-style": "off",
+    "unicorn/no-null": "off",
+    "max-lines": "off",
+    "max-lines-per-function": "off",
+    "max-statements": "off",
+    "no-magic-numbers": "off",
+    "no-ternary": "off",
+    "sort-keys": "off",
+    "id-length": [
+      "warn",
+      {
+        "exceptions": ["_", "i", "j", "a", "b"],
+        "exceptionPatterns": ["^[A-Z]$"]
+      }
+    ],
+    "unicorn/filename-case": [
+      "warn",
+      {
+        "cases": {
+          "camelCase": true,
+          "pascalCase": true,
+          "kebabCase": true
+        }
+      }
+    ],
+    "typescript/consistent-type-imports": [
+      "warn",
+      {
+        "prefer": "type-imports",
+        "fixStyle": "separate-type-imports"
+      }
+    ],
+    "new-cap": [
+      "warn",
+      {
+        "capIsNewExceptions": ["GET", "POST", "PATCH", "PUT", "DELETE"]
+      }
+    ],
+    "no-duplicate-imports": [
+      "warn",
+      {
+        "allowSeparateTypeImports": true
+      }
+    ],
+    "typescript/parameter-properties": [
+      "warn",
+      {
+        "prefer": "parameter-property"
+      }
+    ],
+    "no-underscore-dangle": [
+      "warn",
+      {
+        "allowAfterThis": true,
+        "allow": ["__dirname", "__filename"]
+      }
+    ],
+    "no-inline-comments": "off",
+    "max-depth": ["warn", 6],
+    "max-nested-callbacks": ["warn", 6],
+    "unicorn/max-nested-calls": [
+      "warn",
+      {
+        "max": 5
+      }
+    ],
+    "import/max-dependencies": [
+      "warn",
+      {
+        "max": 20
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["tests/**"],
+      "rules": {
+        "import/no-namespace": "off",
+        "require-await": "off",
+        "import/first": "off"
+      }
+    },
+    {
+      "files": [
+        "source/components/test/TestRunAuditComponent.tsx",
+        "source/hooks/openapi/process/relationProcessor.ts",
+        "source/hooks/openapi/process/resourceProcessor.ts",
+        "source/hooks/openapi/process/roleProcessor.ts",
+        "source/hooks/openapi/process/urlMappingProcessor.ts",
+        "source/hooks/useParseRoles.ts",
+        "source/lib/env/export/generators/RelationGenerator.ts",
+        "source/lib/env/export/generators/RoleGenerator.ts",
+        "source/lib/env/export/generators/UserSetGenerator.ts",
+        "source/utils/trinoUtils.ts"
+      ],
+      "rules": {
+        "no-continue": "off"
+      }
+    },
+    {
+      "files": [
+        "source/hooks/openapi/process/roleProcessor.ts",
+        "source/hooks/openapi/usePermitRelationApi.ts",
+        "source/hooks/openapi/usePermitUrlMappingApi.ts",
+        "source/hooks/useParseProxyData.ts",
+        "source/lib/env/export/generators/RoleGenerator.ts",
+        "source/utils/trinoUtils.ts",
+        "tests/cli.test.tsx",
+        "tests/components/AuthProviderRetiredRegion.test.tsx",
+        "tests/components/CreateComponent.test.tsx",
+        "tests/export/RelationGenerator.test.ts",
+        "tests/lib/auth-oauth-region.test.ts"
+      ],
+      "rules": {
+        "prefer-destructuring": "off"
+      }
+    },
+    {
+      "files": [
+        "source/components/init/GenerateUsersComponent.tsx",
+        "source/components/policy/ActionsInput.tsx",
+        "source/components/policy/ResourceInput.tsx",
+        "source/components/policy/RoleInput.tsx",
+        "source/hooks/openapi/usePermitRelationApi.ts",
+        "source/hooks/openapi/usePermitUrlMappingApi.ts",
+        "source/hooks/useAuthApi.ts",
+        "source/hooks/useClient.ts",
+        "tests/components/AuthProvider.test.tsx",
+        "tests/env/apply/trino.test.tsx",
+        "tests/hooks/trino/useTrinoProcessor.test.tsx",
+        "tests/hooks/useApiKeyAPI.test.tsx",
+        "tests/hooks/useAuthApi.test.tsx",
+        "tests/hooks/useEnvironmentApi.test.tsx",
+        "tests/hooks/useGraphDataApi.test.tsx",
+        "tests/hooks/useMemberAPI.test.tsx",
+        "tests/hooks/useOrganizationAPI.test.tsx",
+        "tests/hooks/usePolicyGitReposApi.test.tsx",
+        "tests/hooks/useProjectAPI.test.tsx",
+        "tests/hooks/useResourcesAPI.test.tsx",
+        "tests/hooks/useRolesAPI.test.tsx",
+        "tests/hooks/useUsersAPI.test.tsx",
+        "tests/loginRetiredRegion.test.tsx"
+      ],
+      "rules": {
+        "unicorn/consistent-function-scoping": "off"
+      }
+    },
+    {
+      "files": [
+        "source/components/api/proxy/APICreateProxyComponent.tsx",
+        "source/components/api/proxy/APIListProxyComponent.tsx",
+        "source/components/api/sync/APISyncUserComponent.tsx",
+        "source/components/gitops/SSHKey.tsx",
+        "source/components/opa/OPAPolicyComponent.tsx",
+        "source/components/pdp/PDPCheckComponent.tsx",
+        "source/components/pdp/PDPCheckUrlComponent.tsx",
+        "source/components/pdp/PDPRunComponent.tsx",
+        "source/components/pdp/PDPStatComponent.tsx",
+        "source/hooks/useProjectAPI.ts",
+        "tests/OPAPolicy.test.tsx",
+        "tests/PDPCheck.test.tsx",
+        "tests/PDPCheckUrl.test.tsx",
+        "tests/PDPRun.test.tsx",
+        "tests/components/APICreateProxyComponent.test.tsx",
+        "tests/components/APIListProxyComponent.test.tsx",
+        "tests/components/PDPCheckUrlComponent.test.tsx",
+        "tests/components/PDPCommand.test.tsx",
+        "tests/hooks/useApiKeyAPI.test.tsx",
+        "tests/hooks/useMemberAPI.test.tsx",
+        "tests/hooks/useOrganizationAPI.test.tsx",
+        "tests/hooks/useProjectAPI.test.tsx",
+        "tests/hooks/useResourcesAPI.test.tsx",
+        "tests/hooks/useRolesAPI.test.tsx",
+        "tests/hooks/useUsersAPI.test.tsx",
+        "tests/lib/gitops_utils.test.ts"
+      ],
+      "rules": {
+        "unicorn/filename-case": "off"
+      }
+    },
+    {
+      "files": [
+        "source/hooks/openapi/usePermitUrlMappingApi.ts",
+        "source/hooks/useApiKeyApi.ts",
+        "source/hooks/useEnvironmentApi.ts",
+        "source/hooks/useOrganisationApi.ts",
+        "source/hooks/useResourcesApi.ts",
+        "source/hooks/useRolesApi.ts",
+        "source/hooks/useSyncUser.ts",
+        "tests/auditTest/auditUtils.test.ts",
+        "tests/auditTest/run/audit.test.tsx",
+        "tests/cli.test.tsx",
+        "tests/components/APICreateProxyComponent.test.tsx",
+        "tests/hooks/trino/useTrinoProcessor.test.tsx",
+        "tests/lib/config.test.ts",
+        "tests/utils/openapiUtils.test.ts"
+      ],
+      "rules": {
+        "unicorn/no-useless-undefined": "off"
+      }
+    }
+  ]
+}

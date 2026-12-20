@@ -1,228 +1,210 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
-import CreateSimpleWizard from '../../../source/components/policy/CreateSimpleWizard';
-import { useAuth } from '../../../source/components/AuthProvider.js';
-import { useResourcesApi } from '../../../source/hooks/useResourcesApi.js';
-import { useRolesApi } from '../../../source/hooks/useRolesApi.js';
-import { ResourceInput } from '../../../source/components/policy/ResourceInput.js';
-import { ActionInput } from '../../../source/components/policy/ActionsInput.js';
-import { RoleInput } from '../../../source/components/policy/RoleInput.js';
-import { vi, expect, describe, it, beforeEach } from 'vitest';
+import { cleanup, render } from 'ink-testing-library';
+import CreateSimpleWizard from '#src/components/policy/CreateSimpleWizard';
+import { useAuth } from '#src/components/AuthProvider.js';
+import { useResourcesApi } from '#src/hooks/useResourcesApi.js';
+import { useRolesApi } from '#src/hooks/useRolesApi.js';
+import { ResourceInput } from '#src/components/policy/ResourceInput.js';
+import { ActionInput } from '#src/components/policy/ActionsInput.js';
+import { RoleInput } from '#src/components/policy/RoleInput.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Text } from 'ink';
 
 // Mock the hooks and components
-vi.mock('../../../source/components/AuthProvider.js', () => ({
-	useAuth: vi.fn(),
+vi.mock('#src/components/AuthProvider.js', () => ({
+  useAuth: vi.fn(),
 }));
 
-vi.mock('../../../source/hooks/useResourcesApi.js', () => ({
-	useResourcesApi: vi.fn(),
+vi.mock('#src/hooks/useResourcesApi.js', () => ({
+  useResourcesApi: vi.fn(),
 }));
 
-vi.mock('../../../source/hooks/useRolesApi.js', () => ({
-	useRolesApi: vi.fn(),
+vi.mock('#src/hooks/useRolesApi.js', () => ({
+  useRolesApi: vi.fn(),
 }));
 
-vi.mock('../../../source/components/policy/ResourceInput.js', () => ({
-	ResourceInput: vi.fn(() => <Text>ResourceInput Mock</Text>),
+vi.mock('#src/components/policy/ResourceInput.js', () => ({
+  ResourceInput: vi.fn(() => <Text>ResourceInput Mock</Text>),
 }));
 
-vi.mock('../../../source/components/policy/ActionsInput.js', () => ({
-	ActionInput: vi.fn(() => <Text>ActionInput Mock</Text>),
+vi.mock('#src/components/policy/ActionsInput.js', () => ({
+  ActionInput: vi.fn(() => <Text>ActionInput Mock</Text>),
 }));
 
-vi.mock('../../../source/components/policy/RoleInput.js', () => ({
-	RoleInput: vi.fn(() => <Text>RoleInput Mock</Text>),
+vi.mock('#src/components/policy/RoleInput.js', () => ({
+  RoleInput: vi.fn(() => <Text>RoleInput Mock</Text>),
 }));
-
-// Mock process.exit
-const mockExit = vi
-	.spyOn(process, 'exit')
-	.mockImplementation(() => undefined as never);
 
 describe('CreateSimpleWizard', () => {
-	const apiKey = 'test-api-key';
-	const projectId = 'test-project-id';
-	const environmentId = 'test-env-id';
-	const mockCreateBulkResources = vi.fn();
-	const mockCreateBulkRoles = vi.fn();
+  const apiKey = 'test-api-key';
+  const projectId = 'test-project-id';
+  const environmentId = 'test-env-id';
+  const mockCreateBulkResources = vi.fn();
+  const mockCreateBulkRoles = vi.fn();
 
-	beforeEach(() => {
-		vi.clearAllMocks();
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
-		// Setup default mocks
-		vi.mocked(useAuth).mockReturnValue({
-			scope: {
-				organization_id: 'test-org-id',
-				project_id: projectId,
-				environment_id: environmentId,
-			},
-		});
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
 
-		vi.mocked(useResourcesApi).mockReturnValue({
-			createBulkResources: mockCreateBulkResources,
-		});
+    // Setup default mocks
+    vi.mocked(useAuth).mockReturnValue({
+      scope: {
+        organization_id: 'test-org-id',
+        project_id: projectId,
+        environment_id: environmentId,
+      },
+    });
 
-		vi.mocked(useRolesApi).mockReturnValue({
-			createBulkRoles: mockCreateBulkRoles,
-		});
-	});
+    vi.mocked(useResourcesApi).mockReturnValue({
+      createBulkResources: mockCreateBulkResources,
+    });
 
-	it('initially renders the ResourceInput component', () => {
-		render(<CreateSimpleWizard />);
+    vi.mocked(useRolesApi).mockReturnValue({
+      createBulkRoles: mockCreateBulkRoles,
+    });
+  });
 
-		expect(ResourceInput).toHaveBeenCalledWith(
-			expect.objectContaining({
-				onComplete: expect.any(Function),
-			}),
-			expect.anything(),
-		);
-	});
+  it('initially renders the ResourceInput component', () => {
+    render(<CreateSimpleWizard />);
 
-	it('transitions from resources to actions step when resources are completed', () => {
-		render(<CreateSimpleWizard />);
+    expect(vi.mocked(ResourceInput).mock.calls[0]?.[0]).toMatchObject({
+      onComplete: expect.any(Function),
+    });
+  });
 
-		// Extract the onComplete handler from ResourceInput
-		const onCompleteResources =
-			vi.mocked(ResourceInput).mock.calls[0][0].onComplete;
+  it('transitions from resources to actions step when resources are completed', async () => {
+    render(<CreateSimpleWizard />);
 
-		// Call onComplete with sample resources
-		const sampleResources = [
-			{ key: 'resource1', name: 'Resource 1', actions: {} },
-		];
-		onCompleteResources(sampleResources);
+    // Extract the onComplete handler from ResourceInput
+    const onCompleteResources = vi.mocked(ResourceInput).mock.calls[0][0].onComplete;
 
-		// Verify ActionInput is now rendered
-		expect(ActionInput).toHaveBeenCalledWith(
-			expect.objectContaining({
-				onComplete: expect.any(Function),
-				availableResources: ['resource1'],
-			}),
-			expect.anything(),
-		);
-	});
+    // Call onComplete with sample resources
+    const sampleResources = [{ key: 'resource1', name: 'Resource 1', actions: {} }];
+    onCompleteResources(sampleResources);
+    await vi.waitFor(() => expect(ActionInput).toHaveBeenCalled());
 
-	it('transitions from actions to roles step when actions are completed', () => {
-		render(<CreateSimpleWizard />);
+    // Verify ActionInput is now rendered
+    expect(vi.mocked(ActionInput).mock.calls[0]?.[0]).toMatchObject({
+      onComplete: expect.any(Function),
+      availableResources: ['resource1'],
+    });
+  });
 
-		// First complete the resources step
-		const onCompleteResources =
-			vi.mocked(ResourceInput).mock.calls[0][0].onComplete;
-		const sampleResources = [
-			{ key: 'resource1', name: 'Resource 1', actions: {} },
-		];
-		onCompleteResources(sampleResources);
+  it('transitions from actions to roles step when actions are completed', async () => {
+    render(<CreateSimpleWizard />);
 
-		// Now complete the actions step
-		const onCompleteActions =
-			vi.mocked(ActionInput).mock.calls[0][0].onComplete;
-		const sampleActions = { read: { name: 'Read' } };
-		onCompleteActions(sampleActions);
+    // First complete the resources step
+    const onCompleteResources = vi.mocked(ResourceInput).mock.calls[0][0].onComplete;
+    const sampleResources = [{ key: 'resource1', name: 'Resource 1', actions: {} }];
+    onCompleteResources(sampleResources);
+    await vi.waitFor(() => expect(ActionInput).toHaveBeenCalled());
 
-		// Verify RoleInput is now rendered
-		expect(RoleInput).toHaveBeenCalledWith(
-			expect.objectContaining({
-				availableActions: ['read'],
-				availableResources: ['resource1'],
-				onComplete: expect.any(Function),
-			}),
-			expect.anything(),
-		);
-	});
+    // Now complete the actions step
+    const onCompleteActions = vi.mocked(ActionInput).mock.calls[0][0].onComplete;
+    const sampleActions = { read: { name: 'Read' } };
+    onCompleteActions(sampleActions);
+    await vi.waitFor(() => expect(RoleInput).toHaveBeenCalled());
 
-	it('displays processing message when submitting role data', () => {
-		const { lastFrame } = render(<CreateSimpleWizard />);
+    // Verify RoleInput is now rendered
+    expect(vi.mocked(RoleInput).mock.calls[0]?.[0]).toMatchObject({
+      availableActions: ['read'],
+      availableResources: ['resource1'],
+      onComplete: expect.any(Function),
+    });
+  });
 
-		// Go through the workflow to roles
-		const onCompleteResources =
-			vi.mocked(ResourceInput).mock.calls[0][0].onComplete;
-		onCompleteResources([
-			{ key: 'resource1', name: 'Resource 1', actions: {} },
-		]);
+  it('displays processing message when submitting role data', async () => {
+    const { lastFrame } = render(<CreateSimpleWizard />);
 
-		const onCompleteActions =
-			vi.mocked(ActionInput).mock.calls[0][0].onComplete;
-		onCompleteActions({ read: { name: 'Read' } });
+    // Go through the workflow to roles
+    const onCompleteResources = vi.mocked(ResourceInput).mock.calls[0][0].onComplete;
+    onCompleteResources([{ key: 'resource1', name: 'Resource 1', actions: {} }]);
+    await vi.waitFor(() => expect(ActionInput).toHaveBeenCalled());
 
-		// Setup a promise that won't resolve immediately
-		mockCreateBulkResources.mockReturnValue(new Promise(() => {}));
-		mockCreateBulkRoles.mockReturnValue(new Promise(() => {}));
+    const onCompleteActions = vi.mocked(ActionInput).mock.calls[0][0].onComplete;
+    onCompleteActions({ read: { name: 'Read' } });
+    await vi.waitFor(() => expect(RoleInput).toHaveBeenCalled());
 
-		// Complete the role step
-		const onCompleteRoles = vi.mocked(RoleInput).mock.calls[0][0].onComplete;
-		onCompleteRoles([{ name: 'admin', key: 'admin' }]);
+    // Setup a promise that won't resolve immediately
+    mockCreateBulkResources.mockReturnValue(new Promise(() => {}));
+    mockCreateBulkRoles.mockReturnValue(new Promise(() => {}));
 
-		// Check for processing message
-		expect(lastFrame()).toContain('Processing your request...');
-	});
+    // Complete the role step
+    const onCompleteRoles = vi.mocked(RoleInput).mock.calls[0][0].onComplete;
+    onCompleteRoles([{ name: 'admin', key: 'admin' }]);
 
-	it('handles API errors during role submission', async () => {
-		const { lastFrame } = render(<CreateSimpleWizard apiKey={apiKey} />);
+    // Check for processing message
+    await vi.waitFor(() => expect(lastFrame()).toContain('Processing your request...'));
+  });
 
-		// Go through the workflow to roles
-		const onCompleteResources =
-			vi.mocked(ResourceInput).mock.calls[0][0].onComplete;
-		onCompleteResources([
-			{ key: 'resource1', actions: {}, name: 'Resource 1' },
-		]);
+  it('handles API errors during role submission', async () => {
+    const { lastFrame } = render(<CreateSimpleWizard apiKey={apiKey} />);
 
-		const onCompleteActions =
-			vi.mocked(ActionInput).mock.calls[0][0].onComplete;
-		onCompleteActions({ read: { name: 'Read' } });
+    // Go through the workflow to roles
+    const onCompleteResources = vi.mocked(ResourceInput).mock.calls[0][0].onComplete;
+    onCompleteResources([{ key: 'resource1', actions: {}, name: 'Resource 1' }]);
+    await vi.waitFor(() => expect(ActionInput).toHaveBeenCalled());
 
-		// Setup API to throw an error
-		const apiError = new Error('API failure');
-		mockCreateBulkResources.mockRejectedValueOnce(apiError);
+    const onCompleteActions = vi.mocked(ActionInput).mock.calls[0][0].onComplete;
+    onCompleteActions({ read: { name: 'Read' } });
+    await vi.waitFor(() => expect(RoleInput).toHaveBeenCalled());
 
-		// Complete the role step
-		const onCompleteRoles = vi.mocked(RoleInput).mock.calls[0][0].onComplete;
-		await onCompleteRoles([{ name: 'admin', key: 'admin' }]);
+    // Setup API to throw an error
+    const apiError = new Error('API failure');
+    mockCreateBulkResources.mockRejectedValueOnce(apiError);
 
-		// Check for error message
-		expect(lastFrame()).toContain(
-			'[Error] Failed to create policy: API failure',
-		);
-		expect(mockExit).toHaveBeenCalledWith(1);
-	});
+    // Complete the role step
+    const onCompleteRoles = vi.mocked(RoleInput).mock.calls[0][0].onComplete;
+    await onCompleteRoles([{ name: 'admin', key: 'admin' }]);
 
-	it('shows success message when APIs complete successfully', async () => {
-		const { lastFrame } = render(<CreateSimpleWizard />);
+    // Check for error message
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('[Error] Failed to create policy: API failure'),
+    );
+    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(1));
+    expect(process.exit).toHaveBeenCalledOnce();
+  });
 
-		// Go through the workflow to roles
-		const onCompleteResources =
-			vi.mocked(ResourceInput).mock.calls[0][0].onComplete;
-		onCompleteResources([
-			{ key: 'resource1', name: 'Resource 1', actions: {} },
-		]);
+  it('shows success message when APIs complete successfully', async () => {
+    const { lastFrame } = render(<CreateSimpleWizard />);
 
-		const onCompleteActions =
-			vi.mocked(ActionInput).mock.calls[0][0].onComplete;
-		onCompleteActions({ read: { name: 'Read' } });
+    // Go through the workflow to roles
+    const onCompleteResources = vi.mocked(ResourceInput).mock.calls[0][0].onComplete;
+    onCompleteResources([{ key: 'resource1', name: 'Resource 1', actions: {} }]);
+    await vi.waitFor(() => expect(ActionInput).toHaveBeenCalled());
 
-		// Setup APIs to succeed
-		mockCreateBulkResources.mockResolvedValueOnce({});
-		mockCreateBulkRoles.mockResolvedValueOnce({});
+    const onCompleteActions = vi.mocked(ActionInput).mock.calls[0][0].onComplete;
+    onCompleteActions({ read: { name: 'Read' } });
+    await vi.waitFor(() => expect(RoleInput).toHaveBeenCalled());
 
-		// Complete the role step
-		const onCompleteRoles = vi.mocked(RoleInput).mock.calls[0][0].onComplete;
-		await onCompleteRoles([{ name: 'admin', key: 'admin' }]);
+    // Setup APIs to succeed
+    mockCreateBulkResources.mockResolvedValueOnce({});
+    mockCreateBulkRoles.mockResolvedValueOnce({});
 
-		// Check for success message
-		expect(lastFrame()).toContain(
-			'[Success] Policy table created successfully',
-		);
-		expect(mockExit).toHaveBeenCalledWith(0);
+    // Complete the role step
+    const onCompleteRoles = vi.mocked(RoleInput).mock.calls[0][0].onComplete;
+    await onCompleteRoles([{ name: 'admin', key: 'admin' }]);
 
-		// Verify API calls were made with correct data
-		expect(mockCreateBulkResources).toHaveBeenCalledWith([
-			expect.objectContaining({
-				key: 'resource1',
-				actions: { read: { name: 'Read' } },
-			}),
-		]);
+    // Check for success message
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('[Success] Policy table created successfully'),
+    );
+    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(0));
+    expect(process.exit).toHaveBeenCalledOnce();
 
-		expect(mockCreateBulkRoles).toHaveBeenCalledWith([
-			{ name: 'admin', key: 'admin' },
-		]);
-	});
+    // Verify API calls were made with correct data
+    expect(mockCreateBulkResources).toHaveBeenCalledWith([
+      expect.objectContaining({
+        key: 'resource1',
+        actions: { read: { name: 'Read' } },
+      }),
+    ]);
+
+    expect(mockCreateBulkRoles).toHaveBeenCalledWith([{ name: 'admin', key: 'admin' }]);
+  });
 });

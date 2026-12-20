@@ -1,0 +1,12 @@
+{
+  "name": "@permitio/cli-codegen",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "openapi-typescript https://api.permit.io/v2/openapi.json -o ../../source/lib/api/v1.d.ts && openapi-typescript https://pdp-api.permit.io/openapi.json -o ../../source/lib/api/pdp-v1.d.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -4,39 +4,79 @@ We would love for you to contribute to this project and help make it even better
 
 As a contributor, here are the guidelines we would like you to follow:
 
+- [Local development](#local-development)
 - [General Guidelines](#general-guidelines)
 - [New Commands Guidelines](#new-command-guidelines)
 - [Issue / Bounty Participation Guidelines](#issue-bounty-participation-guidelines)
-- [Code of Conduct](https://github.com/permitio/permit-cli/blob/master/CODE_OF_CONDUCT.md)
+- [Code of Conduct](https://github.com/permitio/permit-cli/blob/main/CODE_OF_CONDUCT.md)
 - [Question or Problem?](#question)
 - [Issues and Bugs](#issue)
 - [Feature Requests](#feature)
 - [The AuthProvider and `useClient` Hook](#authprovider-and-useclient-hook)
 
+## Local development
+
+Use the exact Node version in `.nvmrc` for development and the pnpm version in
+`package.json`. Run the audit first and review any findings before installing dependencies.
+
+```sh
+pnpm audit --audit-level=moderate
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm exec prek install
+pnpm test
+pnpm exec prek run --all-files
+```
+
+- `pnpm build` clears `dist`, copies runtime assets and compiles TypeScript.
+  Run `node dist/cli.js --help` to list the commands. Use `pnpm dev` to watch TypeScript
+  and restart it after changing static assets.
+- `pnpm format` rewrites formatting. Check changes with `pnpm format:check`,
+  `pnpm lint` and `pnpm typecheck`. Existing file-specific style exceptions in
+  `.oxlintrc.json` cover acronyms in filenames, loop guards, destructuring, local
+  React helpers and explicit undefined arguments. Remove entries as files are cleaned up.
+- `pnpm test` builds and runs Vitest. To run a single suite after building, use
+  `pnpm exec vitest run tests/lib/template/utils.test.ts`. Use `pnpm coverage` for a report.
+  Tests mock the system keychain. Sign-in with stored credentials requires the native
+  keytar binding, which a script-free development install does not build.
+- `pnpm pack:local` produces `cli.tgz` and checks its contents without publishing.
+- `pnpm update-types` fetches the Permit and PDP OpenAPI documents and regenerates
+  the declarations in `source/lib/api`. Review those changes separately.
+
+Pin dependencies exactly. The workspace disables installation scripts and holds new
+versions for seven days. The pre-commit hooks and CI use the same checks.
+
+## Releases
+
+A published GitHub release builds from a semver tag on the history of `main`.
+Prereleases use the npm `next` tag and stable releases use `latest`. The build checks for
+high and critical advisories, runs the hooks and tests, and packages the release. The
+`npm` environment publishes the checked archive with provenance through a trusted publisher.
+The workflow compares the published integrity hash with the local archive.
+
 ## General Guidelines
 
 - We are encouraging the usage of AI in the development process, but we also require the human engineering touch on PRs. Every "blind" AI PR will be rejected.
 - Permit CLI is based on Pastel.js, and the file structure should adhere the Pastel.js file structure and best practices - to read more about Pastel.js, please visit [Pastel.js](https://github.com/vadimdemedes/pastel?tab=readme-ov-file#table-of-contents) repository.
-- The project is using typescript and we are using the strict mode, so please make sure to follow the typescript rules. No `any` types are allowed in general.
-- The project is using ESLint and Prettier for linting and formatting, and Vitest for testing.
+- The project is using typescript and we are using strict mode, so please make sure to follow the typescript rules. No `any` types are allowed in general.
+- The project is using Oxlint and Oxfmt for linting and formatting, and Vitest for testing.
 - All the PRs should pass the lint rules, and provide >90% test coverage of the new code.
 
 ### File Structure
 
-- Commands should be placed in the `src/commands` directory. For more guidelines, please refer to the [New Command Guidelines](#new-command-guidelines).
-- Components should be placed in the `src/components` directory. Components should be reusable by other commands and should be well documented.
-- API Calls should be placed only in hooks, which should be in the `src/hooks` directory. The hooks should be well documented and reusable by other components.
+- Commands should be placed in the `source/commands` directory. For more guidelines, please refer to the [New Command Guidelines](#new-command-guidelines).
+- Components should be placed in the `source/components` directory. Components should be reusable by other commands and should be well documented.
+- API Calls should be placed only in hooks, which should be in the `source/hooks` directory. The hooks should be well documented and reusable by other components.
   - All the API calls should be made using the `useClient` hook. The hook is working with the `AuthProvider` component, so you don't need to pass the `authToken` to the API calls.
   - Read more about the `useClient` hook in the [The AuthProvider and useClient Hook](#authprovider-and-useclient-hook) section.
   - The `useClient` has loaded with all the API spec and conventions, so you don't need to worry about constructing the API calls.
-- The `src/lib` folder is for utility functions used across the project. Functions there should be completely pure and not depend on any external state.
-- All the static configuration variables should be placed in the `config.tsx` file.
+- The `source/lib` folder is for utility functions used across the project. Functions there should be completely pure and not depend on any external state.
+- All the static configuration variables should be placed in the `config.ts` file.
 
 ## New Command Guidelines
 
 For new commands, we have a few guidelines to ensure consistency and maintainability:
 
-- Command files (placed in `src/commands`), should contain only the argument configuration, and a root command component
+- Command files (placed in `source/commands`), should contain only the argument configuration, and a root command component
 - The command component should be a single component, with a declarative name
 - Here are some common guidelines that should be followed when creating a new command:
   - Should be wrapped with the `AuthProvider` component, to ensure the user is authenticated before running the command. Read more about the `AuthProvider` component in the [The AuthProvider and useClient Hook](#authprovider-and-useclient-hook) section.
@@ -68,40 +108,35 @@ The following is a template of a new command. Nothing should be changed or added
 import React from 'react';
 import zod from 'zod';
 import { option } from 'pastel';
-import { AuthProvider } from '../../../components/AuthProvider';
+import { AuthProvider } from '#src/components/AuthProvider.js';
 // Add the command component import here
 
 export const description = 'Short and concise description of the command';
 
 export const options = zod.object({
-	key: zod
-		.string()
-		.optional()
-		.describe(
-			option({
-				description: 'The API key for the permit',
-				alias: 'k',
-			}),
-		),
-	// Add more options here
+  apiKey: zod
+    .string()
+    .optional()
+    .describe(
+      option({
+        description: 'The API key for the permit',
+        alias: 'k',
+      }),
+    ),
+  // Add more options here
 });
 
 type Props = {
-	options: zod.infer<typeof options>;
+  options: zod.infer<typeof options>;
 };
 
 export default function GitHub({ options }: Props) {
-	return (
-		<AuthProvider
-			permit_key={options.apiKey}
-			scope={'the_scope_requires_for_this_command'}
-		>
-			{' '}
-			// The scope can be organization, project, or environment
-			{/* Add the command component here. Should be single component, with declarative name */}
-			<CommandComponent />
-		</AuthProvider>
-	);
+  return (
+    <AuthProvider permit_key={options.apiKey} scope="environment">
+      {/* Add the command component here. Should be single component, with declarative name */}
+      <CommandComponent />
+    </AuthProvider>
+  );
 }
 ```
 
@@ -162,8 +197,9 @@ Please follow these guidelines:
 4. **Update Documentation**: Ensure any new features or configurations are documented.
 5. **Check Quality**: Run all tests and linters:
    ```bash
-   npm run lint
-   npm run test
+   pnpm exec prek run --all-files
+   pnpm build
+   pnpm test
    ```
 6. **Submit PR**: Open a pull request, linking to the issue and explaining your changes clearly.
 
@@ -198,7 +234,7 @@ The `AuthProvider` wraps your command component and manages authentication state
 
 ```tsx
 <AuthProvider permit_key={options.apiKey} scope="project">
-	<YourCommandComponent />
+  <YourCommandComponent />
 </AuthProvider>
 ```
 
@@ -213,7 +249,7 @@ The `AuthProvider` wraps your command component and manages authentication state
 The `useClient` hook provides pre-authenticated API clients that leverage the AuthProvider context:
 
 ```tsx
-import { useClient } from '../hooks/useClient';
+import useClient from '#src/hooks/useClient.js';
 
 // Inside your component
 const { authenticatedApiClient } = useClient();
@@ -232,31 +268,29 @@ When your component is wrapped with `AuthProvider`, the `useClient` hook automat
 ```tsx
 // Command file
 export default function MyCommand({ options }) {
-	return (
-		<AuthProvider permit_key={options.apiKey} scope="project">
-			<MyImplementation />
-		</AuthProvider>
-	);
+  return (
+    <AuthProvider permit_key={options.apiKey} scope="project">
+      <MyImplementation />
+    </AuthProvider>
+  );
 }
 
 // Component implementation
 function MyImplementation() {
-	const { authenticatedApiClient } = useClient();
+  const { authenticatedApiClient } = useClient();
 
-	// API calls are automatically authenticated
-	const fetchData = async () => {
-		const response = await authenticatedApiClient().GET(
-			'/v2/endpoint/{proj_id}',
-		);
-		// {proj_id} is automatically injected from context
+  // API calls are automatically authenticated
+  const fetchData = async () => {
+    const response = await authenticatedApiClient().GET('/v2/endpoint/{proj_id}');
+    // {proj_id} is automatically injected from context
 
-		if (response.error) {
-			// Handle error
-		}
-		return response.data;
-	};
+    if (response.error) {
+      // Handle error
+    }
+    return response.data;
+  };
 
-	// Component logic
+  // Component logic
 }
 ```
 
@@ -277,23 +311,21 @@ await client().METHOD(
 
 ```tsx
 // GET request
-const response = await authenticatedApiClient().GET(
-	'/v2/resources/{proj_id}/{env_id}',
-);
+const response = await authenticatedApiClient().GET('/v2/resources/{proj_id}/{env_id}');
 
 // POST with body
 await authenticatedApiClient().POST(
-	'/v2/resources/{proj_id}/{env_id}',
-	{}, // Path params auto-injected
-	{ name: 'resource-name', type: 'resource-type' },
+  '/v2/resources/{proj_id}/{env_id}',
+  {}, // Path params auto-injected
+  { name: 'resource-name', type: 'resource-type' },
 );
 
 // With query parameters
 await authenticatedApiClient().GET(
-	'/v2/search/{proj_id}',
-	{}, // Path params auto-injected
-	undefined, // No body for GET
-	{ query: 'search-term', page: 2 },
+  '/v2/search/{proj_id}',
+  {}, // Path params auto-injected
+  undefined, // No body for GET
+  { query: 'search-term', page: 2 },
 );
 ```
 
