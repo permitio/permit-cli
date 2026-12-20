@@ -36,9 +36,7 @@ vi.mock('keytar', () => {
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.spyOn(process, 'exit').mockImplementation(code => {
-    console.warn(`Mocked process.exit(${code}) called`);
-  });
+  vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
 });
 
 afterEach(() => {
@@ -71,11 +69,13 @@ describe('Member Component', () => {
     });
 
     vi.mocked(EnvironmentSelection).mockImplementation(({ onComplete }) => {
-      onComplete(
-        { label: 'Org1', value: 'org1' },
-        { label: 'Proj1', value: 'proj1' },
-        { label: 'Env1', value: 'env1' },
-      );
+      React.useEffect(() => {
+        onComplete(
+          { label: 'Org1', value: 'org1' },
+          { label: 'Proj1', value: 'proj1' },
+          { label: 'Env1', value: 'env1' },
+        );
+      }, []);
       return null;
     });
 
@@ -123,11 +123,13 @@ describe('Member Component', () => {
     });
 
     vi.mocked(EnvironmentSelection).mockImplementation(({ onComplete }) => {
-      onComplete(
-        { label: 'Org1', value: 'org1' },
-        { label: 'Proj1', value: 'proj1' },
-        { label: 'Env1', value: 'env1' },
-      );
+      React.useEffect(() => {
+        onComplete(
+          { label: 'Org1', value: 'org1' },
+          { label: 'Proj1', value: 'proj1' },
+          { label: 'Env1', value: 'env1' },
+        );
+      }, []);
       return null;
     });
 

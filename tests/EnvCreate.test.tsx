@@ -1,3 +1,4 @@
+import { Text } from 'ink';
 import React from 'react';
 import { render } from 'ink-testing-library';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +12,7 @@ vi.mock('#src/components/AuthProvider', () => ({
 }));
 
 vi.mock('#src/components/env/CreateEnvComponent', () => ({
-  default: vi.fn(() => <div>Mocked CreateEnvComponent</div>),
+  default: vi.fn(() => <Text>Mocked CreateEnvComponent</Text>),
 }));
 
 describe('env create command', () => {

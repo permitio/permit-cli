@@ -7,14 +7,12 @@ import EnvironmentSelection from '#src/components/EnvironmentSelection.js';
 import type { ActiveState } from '#src/components/EnvironmentSelection.js';
 import { useAuth } from '#src/components/AuthProvider.js';
 
-export default function SelectComponent({ key }: { key: string | undefined }) {
+export default function SelectComponent() {
   const [error, setError] = React.useState<string | null>(null);
 
   const [state, setState] = useState<'loading' | 'selecting' | 'done'>('loading');
   const [environment, setEnvironment] = useState<string | null>(null);
-  const [authToken, setAuthToken] = useState<string | undefined>(key);
-
-  const auth = useAuth();
+  const { authToken } = useAuth();
 
   useEffect(() => {
     if (error || (state === 'done' && environment)) {
@@ -23,11 +21,10 @@ export default function SelectComponent({ key }: { key: string | undefined }) {
   }, [error, state, environment]);
 
   useEffect(() => {
-    if (auth.authToken) {
-      setAuthToken(auth.authToken);
+    if (authToken) {
       setState('selecting');
     }
-  }, [auth.authToken]);
+  }, [authToken]);
 
   const onEnvironmentSelectSuccess = async (
     _organisation: ActiveState,

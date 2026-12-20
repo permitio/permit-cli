@@ -7,7 +7,7 @@ import { useProjectAPI } from '#src/hooks/useProjectAPI.js';
 import { useEnvironmentApi } from '#src/hooks/useEnvironmentApi.js';
 import { useGraphDataApi } from '#src/hooks/useGraphDataApi.js';
 
-// --- Mocks ---
+vi.mock('#src/components/HtmlGraphSaver.js', () => ({ saveHTMLGraph: vi.fn() }));
 vi.mock('#src/components/AuthProvider.js', () => ({
   useAuth: vi.fn(),
 }));

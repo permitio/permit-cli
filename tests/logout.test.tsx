@@ -14,9 +14,7 @@ vi.mock('keytar', () => {
 });
 describe('Logout', () => {
   beforeEach(() => {
-    vi.spyOn(process, 'exit').mockImplementation(code => {
-      console.warn(`Mocked process.exit(${code})`);
-    });
+    vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
   });
 
   it('should render the logout component and call process.exit', async () => {

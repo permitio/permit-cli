@@ -24,10 +24,7 @@ vi.mock('ink-spinner', () => ({
 }));
 
 // Prevent process.exit from terminating tests
-vi.spyOn(process, 'exit').mockImplementation((code?: number): never => {
-  console.log(`Process.exit called with code: ${code}`);
-  return undefined as never;
-});
+vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
 
 // Helper function to wait for component updates
 const sleep = (ms: number) =>

@@ -37,9 +37,7 @@ vi.mock('keytar', () => {
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.spyOn(process, 'exit').mockImplementation(code => {
-    console.warn(`Mocked process.exit(${code}) called`);
-  });
+  vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
 });
 
 afterEach(() => {

@@ -69,9 +69,7 @@ vi.mock('#src/lib/auth.js', () => ({
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.spyOn(process, 'exit').mockImplementation(code => {
-    console.warn(`Mocked process.exit(${code}) called`);
-  });
+  vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
 });
 
 afterEach(() => {
@@ -80,7 +78,7 @@ afterEach(() => {
 
 describe('Select Component', () => {
   it('should display loading state initially', async () => {
-    const { lastFrame } = render(<SelectComponent key={demoPermitKey} />);
+    const { lastFrame } = render(<SelectComponent />);
     expect(lastFrame()).toMatch(/Loading your environment/u);
   });
 
@@ -90,12 +88,14 @@ describe('Select Component', () => {
 
     // Mock EnvironmentSelection component
     vi.mocked(EnvironmentSelection).mockImplementation(({ onComplete }) => {
-      onComplete(
-        { label: 'Org1', value: 'org1' },
-        { label: 'Proj1', value: 'proj1' },
-        { label: 'Env1', value: 'env1' },
-        'secret_token',
-      );
+      React.useEffect(() => {
+        onComplete(
+          { label: 'Org1', value: 'org1' },
+          { label: 'Proj1', value: 'proj1' },
+          { label: 'Env1', value: 'env1' },
+          'secret_token',
+        );
+      }, []);
       return null;
     });
 
@@ -111,16 +111,18 @@ describe('Select Component', () => {
 
     // Mock EnvironmentSelection component
     vi.mocked(EnvironmentSelection).mockImplementation(({ onComplete }) => {
-      onComplete(
-        { label: 'Org1', value: 'org1' },
-        { label: 'Proj1', value: 'proj1' },
-        { label: 'Env1', value: 'env1' },
-        'secret_token',
-      );
+      React.useEffect(() => {
+        onComplete(
+          { label: 'Org1', value: 'org1' },
+          { label: 'Proj1', value: 'proj1' },
+          { label: 'Env1', value: 'env1' },
+          'secret_token',
+        );
+      }, []);
       return null;
     });
 
-    const { lastFrame } = render(<SelectComponent key={demoPermitKey} />);
+    const { lastFrame } = render(<SelectComponent />);
 
     await delay(100); // Allow async operations to complete
 
@@ -131,15 +133,17 @@ describe('Select Component', () => {
   it('handle complete environment selection process', async () => {
     vi.mocked(saveAuthToken).mockResolvedValueOnce();
     vi.mocked(EnvironmentSelection).mockImplementation(({ onComplete }) => {
-      onComplete(
-        { label: 'Org1', value: 'org1' },
-        { label: 'Proj1', value: 'proj1' },
-        { label: 'Env1', value: 'env1' },
-        'secret_token',
-      );
+      React.useEffect(() => {
+        onComplete(
+          { label: 'Org1', value: 'org1' },
+          { label: 'Proj1', value: 'proj1' },
+          { label: 'Env1', value: 'env1' },
+          'secret_token',
+        );
+      }, []);
       return null;
     });
-    const { lastFrame } = render(<SelectComponent key={demoPermitKey} />);
+    const { lastFrame } = render(<SelectComponent />);
     await delay(100); // Allow async operations to complete
     expect(lastFrame()).toMatch(/Environment: Env1 selected successfully/u);
   });

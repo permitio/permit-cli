@@ -33,9 +33,7 @@ vi.mock('#src/components/EnvironmentSelection.js', () => ({
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.spyOn(process, 'exit').mockImplementation(code => {
-    console.warn(`Mocked process.exit(${code}) called`);
-  });
+  vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
 });
 
 vi.mock('#src/hooks/useApiKeyApi', () => ({
@@ -84,11 +82,13 @@ describe('Copy Component', () => {
     });
 
     EnvironmentSelection.mockImplementation(({ onComplete }) => {
-      onComplete(
-        { label: 'Org1', value: 'org1' }, // Organisation
-        { label: 'Project1', value: 'proj1' }, // Project
-        { label: 'Environment1', value: 'env1' }, // Environment
-      );
+      React.useEffect(() => {
+        onComplete(
+          { label: 'Org1', value: 'org1' }, // Organisation
+          { label: 'Project1', value: 'proj1' }, // Project
+          { label: 'Environment1', value: 'env1' }, // Environment
+        );
+      }, []);
       return null;
     });
 
@@ -151,12 +151,14 @@ describe('Copy Component', () => {
     });
 
     vi.mocked(EnvironmentSelection).mockImplementation(({ onComplete }) => {
-      onComplete(
-        { label: 'Org1', value: 'org1' },
-        { label: 'Proj1', value: 'proj1' },
-        { label: 'Env1', value: 'env1' },
-        'secret',
-      );
+      React.useEffect(() => {
+        onComplete(
+          { label: 'Org1', value: 'org1' },
+          { label: 'Proj1', value: 'proj1' },
+          { label: 'Env1', value: 'env1' },
+          'secret',
+        );
+      }, []);
       return null;
     });
 

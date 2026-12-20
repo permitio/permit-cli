@@ -1,151 +1,92 @@
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render } from 'ink-testing-library';
-import delay from 'delay';
-import { loadAuthToken } from '#src/lib/auth';
-import PDPRunComponent from '#src/components/pdp/PDPRunComponent';
+import { execFile } from 'node:child_process';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from 'ink-testing-library';
+import PDPRunComponent from '#src/components/pdp/PDPRunComponent.js';
 
-// Mock process.exit to prevent tests from actually exiting
-const mockExit = vi.spyOn(process, 'exit').mockImplementation(_code => undefined as never);
-
-// Mock child_process.exec
 vi.mock('node:child_process', () => ({
-  execFile: vi.fn(),
-}));
-
-// Mock util.promisify
-vi.mock('node:util', () => ({
-  promisify: vi.fn().mockImplementation(_fn => async (cmd, args) => {
-    if (cmd === 'docker' && args[0] === 'inspect') {
-      return { stdout: '/pdp-container\n' };
-    }
-    return { stdout: 'container123\n' };
+  execFile: vi.fn((_command, args, ...rest) => {
+    const done = rest.at(-1);
+    const stdout = args[0] === 'inspect' ? '/pdp-container\n' : 'container123\n';
+    done(null, { stdout, stderr: '' });
   }),
 }));
 
-// Mock the auth module
-vi.mock('#src/lib/auth', () => ({
-  loadAuthToken: vi.fn(),
+vi.mock('#src/components/AuthProvider.js', () => ({
+  useAuth: () => ({ authToken: 'mock-auth-token' }),
 }));
-
-// Mock the API key hooks
-vi.mock('#src/hooks/useApiKeyApi', async () => {
-  const original = await vi.importActual('#src/hooks/useApiKeyApi');
-  return {
-    ...original,
-    useApiKeyApi: () => ({
-      getApiKeyScope: vi.fn().mockResolvedValue({
-        data: {
-          environment_id: 'env1',
-          project_id: 'proj1',
-          organization_id: 'org1',
-        },
-        error: null,
-        status: 200,
-      }),
-      getProjectEnvironmentApiKey: vi.fn().mockResolvedValue({
-        data: { secret: 'test-secret' },
-        error: null,
-      }),
-      validateApiKeyScope: vi.fn().mockResolvedValue({
-        valid: true,
-        scope: {
-          environment_id: 'env1',
-          project_id: 'proj1',
-          organization_id: 'org1',
-        },
-        error: null,
-      }),
-    }),
-  };
-});
-
-// Mock the AuthProvider context
-vi.mock('#src/components/AuthProvider', () => ({
-  useAuth: () => ({
-    authToken: 'mock-auth-token',
-  }),
-}));
-
-// Mock fetch API with controlled timing
-globalThis.fetch = vi.fn().mockImplementation(() =>
-  Promise.resolve({
-    ok: true,
-    json: () => Promise.resolve({ controlPlane: 'https://api.permit.io' }),
-    statusText: 'OK',
-  }),
-);
 
 describe('PDP Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (loadAuthToken as any).mockResolvedValue(`permit_key_${'a'.repeat(97)}`);
+    vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(Response.json({ controlPlane: 'https://api.permit.io' })),
+    );
   });
 
-  it('should attempt to exit process when no callbacks are provided', async () => {
-    try {
-      render(<PDPRunComponent />);
-      await delay(500);
-    } catch (error) {
-      expect(error.message).toContain('Process.exit called with code 0');
-    }
-    expect(mockExit).toHaveBeenCalledWith(0);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
-  it('should call onComplete when operation completes with skipWaitScreen', async () => {
+  it('exits once after starting Docker without callbacks', async () => {
+    render(<PDPRunComponent />);
+    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledExactlyOnceWith(0));
+    const launches = vi.mocked(execFile).mock.calls.filter(([, args]) => args?.[0] === 'run');
+    expect(launches).toHaveLength(1);
+    expect(JSON.stringify(launches[0]?.[1])).not.toContain('mock-auth-token');
+    expect(launches[0]?.[2]).toMatchObject({ env: { PDP_API_KEY: 'mock-auth-token' } });
+  });
+
+  it('reports a missing Docker executable once and exits with an error', async () => {
+    vi.mocked(execFile).mockImplementationOnce(() => {
+      throw new Error('spawn docker ENOENT');
+    });
+    const { lastFrame } = render(<PDPRunComponent />);
+    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledExactlyOnceWith(1));
+    expect(lastFrame()).toContain('Docker is not available');
+    expect(lastFrame()).not.toContain('mock-auth-token');
+    expect(execFile).toHaveBeenCalledOnce();
+  });
+
+  it('calls onComplete when the wait screen is skipped', async () => {
     const onComplete = vi.fn();
-    render(<PDPRunComponent onComplete={onComplete} skipWaitScreen={true} />);
-
-    await delay(100);
-    expect(onComplete).toHaveBeenCalled();
+    render(<PDPRunComponent onComplete={onComplete} skipWaitScreen />);
+    await vi.waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
+    expect(process.exit).not.toHaveBeenCalled();
   });
 
-  it('should show continue button when skipWaitScreen is false', async () => {
+  it('waits for the user when skipWaitScreen is false', async () => {
     const onComplete = vi.fn();
     const { lastFrame } = render(
       <PDPRunComponent onComplete={onComplete} skipWaitScreen={false} />,
     );
-
-    await delay(100);
-    const output = lastFrame()?.toString() || '';
-    expect(output).toContain('Continue');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Continue'));
     expect(onComplete).not.toHaveBeenCalled();
   });
 
-  it('should call onError when an error occurs', async () => {
-    // Mock fetch to fail
-    globalThis.fetch = vi.fn().mockImplementation(() =>
-      Promise.resolve({
-        ok: false,
-        statusText: 'Unauthorized',
-      }),
+  it('reports a failed configuration request before running Docker', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(null, { status: 401, statusText: 'Unauthorized' }),
     );
-
     const onError = vi.fn();
     render(<PDPRunComponent onError={onError} />);
-
-    await delay(100);
-    expect(onError).toHaveBeenCalled();
-    expect(onError.mock.calls[0][0]).toContain('Failed to fetch PDP configuration');
-
-    // Reset the fetch mock
-    globalThis.fetch = vi.fn().mockImplementation(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ controlPlane: 'https://api.permit.io' }),
-        statusText: 'OK',
-      }),
+    await vi.waitFor(() =>
+      expect(onError).toHaveBeenCalledWith('Failed to fetch PDP configuration: Unauthorized'),
     );
+    expect(execFile).not.toHaveBeenCalled();
   });
 
-  it('should show docker command in dry run mode', async () => {
-    const { lastFrame } = render(<PDPRunComponent dryRun={true} />);
-
-    await delay(100);
-    const output = lastFrame()?.toString() || '';
-    expect(output).toContain('Run the following command to start the PDP container');
-    expect(output).toContain('docker run');
-    expect(output).toContain('PDP_API_KEY');
-    expect(output).not.toContain('mock-auth-token');
+  it('shows the command without the key or starting Docker in dry run mode', async () => {
+    const { lastFrame } = render(<PDPRunComponent dryRun />);
+    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledExactlyOnceWith(0));
+    expect(lastFrame()).toContain('Run the following command to start the PDP container');
+    expect(lastFrame()).toContain('docker run');
+    expect(lastFrame()).toContain('PDP_API_KEY');
+    expect(lastFrame()).not.toContain('mock-auth-token');
+    expect(execFile).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import { Text } from 'ink';
 import React from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import GenerateUsersComponent from '#src/components/init/GenerateUsersComponent.js';
@@ -18,7 +19,7 @@ vi.mock('ink-select-input', () => ({
   }) => {
     // Store the callback for later use in tests
     selectInputCallback = onSelect;
-    return <span>Continue</span>; // Render something simple that will appear in the output
+    return <Text>Continue</Text>; // Render something simple that will appear in the output
   },
 }));
 

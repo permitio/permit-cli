@@ -1,3 +1,4 @@
+import { Text } from 'ink';
 import React from 'react';
 import { render } from 'ink-testing-library';
 import CheckUrl, { options } from '#src/commands/pdp/check-url.js';
@@ -11,7 +12,7 @@ vi.mock('#src/components/AuthProvider.js', () => ({
 // Mock the PDPCheckUrlComponent
 vi.mock('#src/components/pdp/PDPCheckUrlComponent.js', () => ({
   __esModule: true,
-  default: vi.fn(() => <div>PDPCheckUrlComponent</div>),
+  default: vi.fn(() => <Text>PDPCheckUrlComponent</Text>),
 }));
 
 describe('CheckUrl Command', () => {
@@ -31,7 +32,7 @@ describe('CheckUrl Command', () => {
 
   it('renders the PDPCheckUrlComponent with the correct props', () => {
     const { lastFrame } = render(<CheckUrl options={defaultOptions} />);
-    expect(lastFrame()).toBeDefined();
+    expect(lastFrame()).toContain('PDPCheckUrlComponent');
   });
 
   it('validates required options', () => {

@@ -26,7 +26,7 @@ export interface EnvSelectProps {
 export default function Select({ options: args }: EnvSelectProps) {
   return (
     <AuthProvider permit_key={args.apiKey} scope={'project'}>
-      <SelectComponent key={args.apiKey} />
+      <SelectComponent />
     </AuthProvider>
   );
 }

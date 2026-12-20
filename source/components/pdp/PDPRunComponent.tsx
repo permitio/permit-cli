@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Box, Text } from 'ink';
 import Spinner from 'ink-spinner';
 import { execFile } from 'node:child_process';
@@ -15,7 +15,7 @@ interface Props {
   dryRun?: boolean;
   onComplete?: () => void;
   onError?: (error: string) => void;
-  skipWaitScreen?: boolean; // New prop to control wait behavior
+  skipWaitScreen?: boolean;
   tag?: string;
 }
 
@@ -24,7 +24,7 @@ export default function PDPRunComponent({
   dryRun = false,
   onComplete,
   onError,
-  skipWaitScreen = true, // Default to showing wait screen
+  skipWaitScreen = true,
   tag = 'latest',
 }: Props) {
   const { authToken } = useAuth();
@@ -37,17 +37,12 @@ export default function PDPRunComponent({
   } | null>(null);
   const [dockerAvailable, setDockerAvailable] = useState(true);
   const [waitDisplay, setWaitDisplay] = useState<boolean>(Boolean(onComplete) && !skipWaitScreen);
-  const [operationCompleted, setOperationCompleted] = useState(false);
 
-  // Helper function to handle exit if no callbacks provided
-  const exitIfNoCallbacks = useCallback(() => {
-    if (!onComplete && !onError) {
-      // Add a small delay to ensure React renders the final state
-      setTimeout(() => {
-        process.exit(0);
-      }, 100);
-    }
-  }, [onComplete, onError]);
+  useEffect(() => {
+    if (loading || onComplete || onError) return;
+    const timer = setTimeout(() => process.exit(error ? 1 : 0), 100);
+    return () => clearTimeout(timer);
+  }, [loading, error, onComplete, onError]);
 
   useEffect(() => {
     const generateDockerCommand = async () => {
@@ -94,93 +89,49 @@ export default function PDPRunComponent({
           `Set PDP_API_KEY and PDP_CONTROL_PLANE (${controlPlane}) in your environment, then run:\ndocker ${args.join(' ')}`,
         );
 
-        if (dryRun) {
-          // For dry run, mark as completed
-          setOperationCompleted(true);
-
-          // Call onComplete immediately if skipWaitScreen is true
-          if (onComplete && skipWaitScreen) {
-            onComplete();
-          } else if (!onComplete && !onError) {
-            // If no callbacks, we'll exit after rendering
-            exitIfNoCallbacks();
-          }
-        } else {
-          // Check if Docker is installed
+        if (!dryRun) {
           try {
             await runDocker('docker', ['--version']);
-            setDockerAvailable(true);
-          } catch {
-            // Not using the error value, using underscore to indicate intentionally unused
+          } catch (error_) {
             setDockerAvailable(false);
             throw new Error(
               'Docker is not installed or not in PATH. Please install Docker to run the PDP container.',
+              { cause: error_ },
             );
           }
+          try {
+            const { stdout } = await runDocker('docker', args, {
+              env: { ...process.env, PDP_API_KEY: token, PDP_CONTROL_PLANE: controlPlane },
+            });
 
-          // Run the Docker command
-          if (dockerAvailable) {
-            try {
-              // Execute docker command with -d flag to run in detached mode
-              const { stdout } = await runDocker('docker', args, {
-                env: { ...process.env, PDP_API_KEY: token, PDP_CONTROL_PLANE: controlPlane },
-              });
+            // Get container ID (it's returned by the command when using -d)
+            const containerId = stdout.trim();
 
-              // Get container ID (it's returned by the command when using -d)
-              const containerId = stdout.trim();
+            const { stdout: nameOutput } = await runDocker('docker', [
+              'inspect',
+              '--format={{.Name}}',
+              containerId,
+            ]);
+            const containerName = nameOutput.trim().replace(/^\//u, ''); // Remove leading / from name
 
-              const { stdout: nameOutput } = await runDocker('docker', [
-                'inspect',
-                '--format={{.Name}}',
-                containerId,
-              ]);
-              const containerName = nameOutput.trim().replace(/^\//u, ''); // Remove leading / from name
-
-              setContainerInfo({ id: containerId, name: containerName });
-              setOperationCompleted(true);
-
-              // Call onComplete prop immediately if skipWaitScreen is true
-              if (onComplete && skipWaitScreen) {
-                onComplete();
-              } else if (!onComplete && !onError) {
-                // If no callbacks, we'll exit after rendering
-                exitIfNoCallbacks();
-              }
-            } catch (error_) {
-              const errorMessage = error_ instanceof Error ? error_.message : String(error_);
-              throw new Error(`Failed to run Docker command: ${errorMessage}`, { cause: error_ });
-            }
+            setContainerInfo({ id: containerId, name: containerName });
+          } catch (error_) {
+            const message = error_ instanceof Error ? error_.message : String(error_);
+            throw new Error(`Failed to run Docker command: ${message}`, { cause: error_ });
           }
         }
+        if (skipWaitScreen) onComplete?.();
       } catch (error_) {
-        const errorMessage = error_ instanceof Error ? error_.message : String(error_);
-        setError(errorMessage);
-
-        // Call onError prop when an error occurs
-        if (onError) {
-          onError(errorMessage);
-        } else if (!onComplete) {
-          // If no error callback and no completion callback, exit with error code
-          setTimeout(() => {
-            process.exit(1);
-          }, 100);
-        }
+        const message = error_ instanceof Error ? error_.message : String(error_);
+        setError(message);
+        onError?.(message);
       } finally {
         setLoading(false);
       }
     };
 
     generateDockerCommand();
-  }, [
-    opa,
-    dryRun,
-    authToken,
-    dockerAvailable,
-    skipWaitScreen,
-    onComplete,
-    onError,
-    exitIfNoCallbacks,
-  ]);
+  }, [opa, dryRun, authToken, skipWaitScreen, onComplete, onError, tag]);
 
   if (loading) {
     return (
@@ -216,75 +167,24 @@ export default function PDPRunComponent({
     );
   }
 
-  // For dry run without wait screen
-  if (dryRun && (!waitDisplay || !onComplete)) {
-    // If no callbacks, exit after rendering
-    if (!onComplete && !onError) {
-      exitIfNoCallbacks();
-    }
+  const next = waitDisplay && onComplete && (
+    <SelectInput
+      items={[{ label: 'Continue', value: 'continue' }]}
+      onSelect={() => {
+        setWaitDisplay(false);
+        onComplete();
+      }}
+    />
+  );
 
+  if (dryRun) {
     return (
       <Box flexDirection="column">
         <Text>Run the following command to start the PDP container:</Text>
         <Text>{dockerCommand}</Text>
+        {next}
       </Box>
     );
-  }
-
-  // For dry run with wait screen and continue button
-  if (dryRun && waitDisplay && onComplete) {
-    return (
-      <Box flexDirection="column">
-        <Text>Run the following command to start the PDP container:</Text>
-        <Text>{dockerCommand}</Text>
-        <SelectInput
-          items={[{ label: 'Continue', value: 'continue' }]}
-          onSelect={() => {
-            if (onComplete) {
-              onComplete();
-            }
-            setWaitDisplay(false);
-          }}
-        />
-      </Box>
-    );
-  }
-
-  // For live run with wait screen and continue button
-  if (waitDisplay && onComplete && operationCompleted) {
-    return (
-      <Box flexDirection="column">
-        <Text color="green">PDP container started successfully!</Text>
-        <Text>
-          Container ID: <Text color="cyan">{containerInfo?.id}</Text>
-        </Text>
-        <Text>
-          Container Name: <Text color="cyan">{containerInfo?.name}</Text>
-        </Text>
-        <Text>
-          The PDP is running on port 7766
-          {opa ? ` with OPA exposed on port ${opa}` : ''}
-        </Text>
-        <Text>
-          To stop the container, run: <Text color="yellow">docker kill {containerInfo?.id}</Text>
-        </Text>
-        <SelectInput
-          items={[{ label: 'Continue', value: 'continue' }]}
-          onSelect={() => {
-            if (onComplete) {
-              onComplete();
-            }
-            setWaitDisplay(false);
-          }}
-        />
-      </Box>
-    );
-  }
-
-  // Default success display
-  // If no callbacks, exit after rendering this
-  if (!onComplete && !onError && operationCompleted) {
-    exitIfNoCallbacks();
   }
 
   return (
@@ -303,6 +203,7 @@ export default function PDPRunComponent({
       <Text>
         To stop the container, run: <Text color="yellow">docker kill {containerInfo?.id}</Text>
       </Text>
+      {next}
     </Box>
   );
 }
