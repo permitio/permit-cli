@@ -462,7 +462,7 @@ describe('postToSlack', () => {
     const { posting } = post([new Response(`<html>${WEBHOOK}</html>`, { status: 404 })]);
     await assert.rejects(posting, (error: unknown) => {
       assert.ok(error instanceof SlackPostError);
-      assert.ok(!error.message.includes('hooks.slack.com'));
+      assert.equal(error.message, 'Slack answered 404. Check the THE_SECRET secret.');
       return true;
     });
   });

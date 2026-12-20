@@ -95,9 +95,15 @@ describe('release failures', () => {
         );
         const text = JSON.stringify(payload.blocks);
         assert.ok(text.includes(`:x: ${job.name} ${words}`));
-        assert.ok(text.includes(RUN_LINK));
-        assert.ok(text.includes(ENV.RELEASE_URL));
-        assert.ok(!text.includes('npmjs.com'));
+        const links = Array.from(
+          text.matchAll(/<(?<url>[^|>]+)\|/gu),
+          match => match.groups?.['url'],
+        );
+        assert.deepEqual(links, [
+          ENV.RELEASE_URL,
+          `${REPO}/commit/${ENV.GITHUB_SHA}`,
+          `${REPO}/actions/runs/${ENV.GITHUB_RUN_ID}`,
+        ]);
       });
     }
   }
