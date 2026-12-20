@@ -37,7 +37,7 @@ describe('PolicyStepComponent', () => {
     await setImmediate();
     if (template) {
       stdin.write('\u001B[B');
-      await vi.waitFor(() => expect(lastFrame()).toMatch(/❯ +Use a template/u));
+      await vi.waitFor(() => expect(lastFrame()).toMatch(/❯ +Apply a bundled template/u));
       await setImmediate();
     }
     stdin.write('\r');
