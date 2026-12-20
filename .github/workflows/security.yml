@@ -1,0 +1,73 @@
+name: Weekly CLI security checks
+
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+concurrency:
+  group: weekly-security
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: github.repository == 'permitio/permit-cli' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install Gitleaks
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/gitleaks.tgz" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan history without printing credential values
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --exit-code 0 \
+            --log-opts="--pretty=medium --all --full-history -m" \
+            --report-format json --report-path "$RUNNER_TEMP/history.json"
+      - name: Audit the lockfile
+        run: |
+          result=0
+          pnpm audit --json > "$RUNNER_TEMP/audit.json" || result=$?
+          test "$result" -le 1
+      - name: Count outstanding dependency updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr list --author 'app/dependabot' --state open --limit 200 --json createdAt \
+            > "$RUNNER_TEMP/queue.json"
+      - name: Summarize security checks
+        run: node scripts/security.mjs >> "$GITHUB_ENV"
+      - name: Report findings or a failed scan
+        if: always() && (job.status != 'success' || env.SECURITY_SUMMARY != '')
+        env:
+          WEBHOOK: ${{ secrets.PERMITIO_SECURITY_ALERTS_SLACK_WEBHOOK_URL }}
+        run: |
+          if [[ -z "$WEBHOOK" ]]; then
+            echo "::notice::No notification webhook configured"
+            exit 0
+          fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          summary="${SECURITY_SUMMARY:-Security scan failed or was cancelled.}"
+          jq -n --arg text "Permit CLI. $summary $url" '{text: $text}' |
+            curl --fail --silent --show-error -H 'Content-Type: application/json' --data-binary @- "$WEBHOOK"

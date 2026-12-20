@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  "singleQuote": true,
+  "arrowParens": "avoid",
+  "ignorePatterns": [
+    "dist/**",
+    "coverage/**",
+    "source/lib/api/*.d.ts",
+    "source/implement/**",
+    "source/components/graph-template/**",
+    "pnpm-lock.yaml",
+    ".claude/**"
+  ]
+}

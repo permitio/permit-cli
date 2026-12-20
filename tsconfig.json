@@ -1,13 +1,23 @@
 {
-	"extends": "@sindresorhus/tsconfig",
-	"compilerOptions": {
-		"jsx": "react",
-		"moduleResolution": "node16",
-		"module": "Node16",
-		"outDir": "dist",
-		"noUncheckedIndexedAccess": true,
-		"strict": true
-	},
-	"include": ["source"],
-	"exclude": ["node_modules", "source/lib/api"]
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "paths": { "#src/*": ["./source/*"] },
+    "jsx": "react",
+    "types": ["node"],
+    "rootDir": "source",
+    "outDir": "dist",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noEmitOnError": true,
+    "skipLibCheck": false
+  },
+  "include": ["source/**/*.ts", "source/**/*.tsx"]
 }

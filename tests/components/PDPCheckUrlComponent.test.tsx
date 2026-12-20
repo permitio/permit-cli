@@ -1,197 +1,194 @@
 import React from 'react';
 import { render } from 'ink-testing-library';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
-import PDPCheckUrlComponent from '../../source/components/pdp/PDPCheckUrlComponent.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import PDPCheckUrlComponent from '#src/components/pdp/PDPCheckUrlComponent.js';
 
 // Create a mock function outside the mock definition
 const getAllowedUrlCheckMock = vi.fn();
 
 // Mock the hooks and utilities
-vi.mock('../../source/hooks/useCheckPdpApi.js', () => ({
-	useCheckPdpApi: () => ({
-		getAllowedUrlCheck: getAllowedUrlCheckMock,
-	}),
+vi.mock('#src/hooks/useCheckPdpApi.js', () => ({
+  useCheckPdpApi: () => ({
+    getAllowedUrlCheck: getAllowedUrlCheckMock,
+  }),
 }));
 
-vi.mock('../../source/utils/attributes.js', () => ({
-	parseAttributes: attr => {
-		// Simple attribute parser mock
-		if (attr === 'role:admin') return { role: 'admin' };
-		if (attr === 'department:sales') return { department: 'sales' };
-		return {};
-	},
+vi.mock('#src/utils/attributes.js', () => ({
+  parseAttributes: attr => {
+    // Simple attribute parser mock
+    if (attr === 'role:admin') return { role: 'admin' };
+    if (attr === 'department:sales') return { department: 'sales' };
+    return {};
+  },
 }));
 
 describe('PDPCheckUrlComponent', () => {
-	beforeEach(() => {
-		// Reset mock before each test
-		getAllowedUrlCheckMock.mockReset();
-	});
+  beforeEach(() => {
+    // Reset mock before each test
+    getAllowedUrlCheckMock.mockReset();
+  });
 
-	it('renders loading state initially', () => {
-		// Setup mock to not resolve immediately
-		getAllowedUrlCheckMock.mockReturnValue(new Promise(() => {}));
+  it('renders loading state initially', () => {
+    // Setup mock to not resolve immediately
+    getAllowedUrlCheckMock.mockReturnValue(new Promise(() => {}));
 
-		const { lastFrame } = render(
-			<PDPCheckUrlComponent
-				options={{
-					user: 'john@example.com',
-					url: 'https://example.com/api',
-					method: 'GET',
-					tenant: 'default',
-				}}
-			/>,
-		);
+    const { lastFrame } = render(
+      <PDPCheckUrlComponent
+        options={{
+          user: 'john@example.com',
+          url: 'https://example.com/api',
+          method: 'GET',
+          tenant: 'default',
+        }}
+      />,
+    );
 
-		expect(lastFrame()).toContain('Checking URL permission');
-	});
+    expect(lastFrame()).toContain('Checking URL permission');
+  });
 
-	it('displays allowed result when permission is granted', async () => {
-		// Mock successful permission check
-		getAllowedUrlCheckMock.mockResolvedValue({
-			data: { allow: true },
-			error: null,
-		});
+  it('displays allowed result when permission is granted', async () => {
+    // Mock successful permission check
+    getAllowedUrlCheckMock.mockResolvedValue({
+      data: { allow: true },
+      error: null,
+    });
 
-		const { lastFrame } = render(
-			<PDPCheckUrlComponent
-				options={{
-					user: 'john@example.com',
-					url: 'https://example.com/api',
-					method: 'GET',
-					tenant: 'default',
-				}}
-			/>,
-		);
+    const { lastFrame } = render(
+      <PDPCheckUrlComponent
+        options={{
+          user: 'john@example.com',
+          url: 'https://example.com/api',
+          method: 'GET',
+          tenant: 'default',
+        }}
+      />,
+    );
 
-		// Wait for the component to update
-		await vi.waitFor(() => {
-			expect(lastFrame()).toContain('Allowed');
-		});
+    // Wait for the component to update
+    await vi.waitFor(() => {
+      expect(lastFrame()).toContain('Allowed');
+    });
 
-		expect(lastFrame()).toContain('✓ Allowed');
-		expect(lastFrame()).toContain('URL: https://example.com/api');
-		expect(lastFrame()).toContain('User: john@example.com');
-	});
+    expect(lastFrame()).toContain('✓ Allowed');
+    expect(lastFrame()).toContain('URL: https://example.com/api');
+    expect(lastFrame()).toContain('User: john@example.com');
+  });
 
-	it('displays denied result when permission is not granted', async () => {
-		// Mock denied permission check
-		getAllowedUrlCheckMock.mockResolvedValue({
-			data: { allow: false },
-			error: null,
-		});
+  it('displays denied result when permission is not granted', async () => {
+    // Mock denied permission check
+    getAllowedUrlCheckMock.mockResolvedValue({
+      data: { allow: false },
+      error: null,
+    });
 
-		const { lastFrame } = render(
-			<PDPCheckUrlComponent
-				options={{
-					user: 'john@example.com',
-					url: 'https://example.com/private',
-					method: 'POST',
-					tenant: 'acme-corp',
-				}}
-			/>,
-		);
+    const { lastFrame } = render(
+      <PDPCheckUrlComponent
+        options={{
+          user: 'john@example.com',
+          url: 'https://example.com/private',
+          method: 'POST',
+          tenant: 'acme-corp',
+        }}
+      />,
+    );
 
-		// Wait for the component to update
-		await vi.waitFor(() => {
-			expect(lastFrame()).toContain('Denied');
-		});
+    // Wait for the component to update
+    await vi.waitFor(() => {
+      expect(lastFrame()).toContain('Denied');
+    });
 
-		expect(lastFrame()).toContain('✗ Denied');
-		expect(lastFrame()).toContain('URL: https://example.com/private');
-		expect(lastFrame()).toContain('Tenant: acme-corp');
-	});
+    expect(lastFrame()).toContain('✗ Denied');
+    expect(lastFrame()).toContain('URL: https://example.com/private');
+    expect(lastFrame()).toContain('Tenant: acme-corp');
+  });
 
-	it('handles user attributes correctly', async () => {
-		// Mock successful permission check
-		getAllowedUrlCheckMock.mockResolvedValue({
-			data: { allow: true },
-			error: null,
-		});
+  it('handles user attributes correctly', async () => {
+    // Mock successful permission check
+    getAllowedUrlCheckMock.mockResolvedValue({
+      data: { allow: true },
+      error: null,
+    });
 
-		render(
-			<PDPCheckUrlComponent
-				options={{
-					user: 'john@example.com',
-					url: 'https://example.com/api',
-					method: 'GET',
-					tenant: 'default',
-					userAttributes: ['role:admin', 'department:sales'],
-				}}
-			/>,
-		);
+    render(
+      <PDPCheckUrlComponent
+        options={{
+          user: 'john@example.com',
+          url: 'https://example.com/api',
+          method: 'GET',
+          tenant: 'default',
+          userAttributes: ['role:admin', 'department:sales'],
+        }}
+      />,
+    );
 
-		// Wait for the component to process
-		await vi.waitFor(() => {
-			expect(getAllowedUrlCheckMock).toHaveBeenCalledWith(
-				expect.objectContaining({
-					user: expect.objectContaining({
-						key: 'john@example.com',
-						attributes: expect.objectContaining({
-							role: 'admin',
-							department: 'sales',
-						}),
-					}),
-				}),
-				undefined,
-			);
-		});
-	});
+    // Wait for the component to process
+    await vi.waitFor(() => {
+      expect(getAllowedUrlCheckMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          user: expect.objectContaining({
+            key: 'john@example.com',
+            attributes: expect.objectContaining({
+              role: 'admin',
+              department: 'sales',
+            }),
+          }),
+        }),
+        undefined,
+      );
+    });
+  });
 
-	it('displays error message when API call fails', async () => {
-		// Mock API error
-		getAllowedUrlCheckMock.mockResolvedValue({
-			data: null,
-			error: 'Failed to connect to PDP',
-		});
+  it('displays error message when API call fails', async () => {
+    // Mock API error
+    getAllowedUrlCheckMock.mockResolvedValue({
+      data: null,
+      error: 'Failed to connect to PDP',
+    });
 
-		const { lastFrame } = render(
-			<PDPCheckUrlComponent
-				options={{
-					user: 'john@example.com',
-					url: 'https://example.com/api',
-					method: 'GET',
-					tenant: 'default',
-				}}
-			/>,
-		);
+    const { lastFrame } = render(
+      <PDPCheckUrlComponent
+        options={{
+          user: 'john@example.com',
+          url: 'https://example.com/api',
+          method: 'GET',
+          tenant: 'default',
+        }}
+      />,
+    );
 
-		// Wait for the component to update
-		await vi.waitFor(() => {
-			expect(lastFrame()).toContain('Error');
-		});
+    // Wait for the component to update
+    await vi.waitFor(() => {
+      expect(lastFrame()).toContain('Error');
+    });
 
-		expect(lastFrame()).toContain('Error checking URL permission');
-		expect(lastFrame()).toContain('Failed to connect to PDP');
-	});
+    expect(lastFrame()).toContain('Error checking URL permission');
+    expect(lastFrame()).toContain('Failed to connect to PDP');
+  });
 
-	it('uses custom PDP URL when provided', async () => {
-		// Mock successful permission check
-		getAllowedUrlCheckMock.mockResolvedValue({
-			data: { allow: true },
-			error: null,
-		});
+  it('uses custom PDP URL when provided', async () => {
+    // Mock successful permission check
+    getAllowedUrlCheckMock.mockResolvedValue({
+      data: { allow: true },
+      error: null,
+    });
 
-		const customPdpUrl = 'http://localhost:7766';
+    const customPdpUrl = 'http://localhost:7766';
 
-		render(
-			<PDPCheckUrlComponent
-				options={{
-					user: 'john@example.com',
-					url: 'https://example.com/api',
-					method: 'GET',
-					tenant: 'default',
-					'pdp-url': customPdpUrl,
-				}}
-			/>,
-		);
+    render(
+      <PDPCheckUrlComponent
+        options={{
+          user: 'john@example.com',
+          url: 'https://example.com/api',
+          method: 'GET',
+          tenant: 'default',
+          'pdp-url': customPdpUrl,
+        }}
+      />,
+    );
 
-		// Verify the custom PDP URL was passed to the hook
-		await vi.waitFor(() => {
-			expect(getAllowedUrlCheckMock).toHaveBeenCalledWith(
-				expect.any(Object),
-				customPdpUrl,
-			);
-		});
-	});
+    // Verify the custom PDP URL was passed to the hook
+    await vi.waitFor(() => {
+      expect(getAllowedUrlCheckMock).toHaveBeenCalledWith(expect.any(Object), customPdpUrl);
+    });
+  });
 });

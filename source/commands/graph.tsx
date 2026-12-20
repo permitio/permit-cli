@@ -1,27 +1,28 @@
 import React from 'react';
-import { AuthProvider } from '../components/AuthProvider.js';
-import Graph from '../components/GraphCommands.js';
-import { type infer as zInfer, object, string } from 'zod';
+import { AuthProvider } from '#src/components/AuthProvider.js';
+import Graph from '#src/components/GraphCommands.js';
+import { object, string } from 'zod';
+import type { infer as zInfer } from 'zod';
 import { option } from 'pastel';
 
 export const options = object({
-	apiKey: string()
-		.optional()
-		.describe(
-			option({
-				description: 'The API key for the Permit env, project or Workspace',
-			}),
-		),
+  apiKey: string()
+    .optional()
+    .describe(
+      option({
+        description: 'The API key for the Permit env, project or Workspace',
+      }),
+    ),
 });
 
-type Props = {
-	options: zInfer<typeof options>;
-};
+interface Props {
+  options: zInfer<typeof options>;
+}
 
-export default function graph({ options }: Props) {
-	return (
-		<AuthProvider permit_key={options.apiKey} scope={'environment'}>
-			<Graph />
-		</AuthProvider>
-	);
+export default function graph({ options: args }: Props) {
+  return (
+    <AuthProvider permit_key={args.apiKey} scope={'environment'}>
+      <Graph />
+    </AuthProvider>
+  );
 }

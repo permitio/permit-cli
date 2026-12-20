@@ -9,7 +9,7 @@
 </a>
 </p>
 
-[![test](https://github.com/permitio/permit-cli/actions/workflows/node.js.yml/badge.svg)](https://github.com/vadimdemedes/pastel/actions/workflows/node.js.yml) [![Join our Slack!](https://img.shields.io/badge/Slack%20Community-4A154B?logo=slack&logoColor=white)](https://io.permit.io/cli-slack) ![Early Stage Development](https://img.shields.io/badge/⚠️_Early_Stage_Development-2B1400) ![Follow us on LinkedIn](https://img.shields.io/badge/LinkedIn-0077B5?style=for-the-badge&logo=linkedin&logoColor=white)
+[![test](https://github.com/permitio/permit-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/permitio/permit-cli/actions/workflows/ci.yml) [![Join our Slack!](https://img.shields.io/badge/Slack%20Community-4A154B?logo=slack&logoColor=white)](https://io.permit.io/cli-slack) ![Early Stage Development](https://img.shields.io/badge/⚠️_Early_Stage_Development-2B1400) ![Follow us on LinkedIn](https://img.shields.io/badge/LinkedIn-0077B5?style=for-the-badge&logo=linkedin&logoColor=white)
 
 The **Permit CLI** is an open-source command-line tool that empowers developers to manage, test, and automate fine-grained access control across applications.
 
@@ -21,14 +21,13 @@ Designed with developer experience in mind, the CLI makes it easy to integrate *
 - 🧪 Test and validate access control with audit log replays and end-to-end simulations
 - 🚀 Run and interact with Policy Decision Points (PDPs) locally or remotely
 - 🏗️ Automate policy operations in CI/CD with IaC and GitOps
-- ✨ Generate policies from natural language using AI
 - 🔐 Manage users, roles, and permissions directly from your terminal
 
 > :bulb: The CLI is fully open source and is built with Pastel, using TypeScript and a React-style architecture. Contributions welcome!
 
 ## Installation
 
-The Permit CLI is now available only via `npm` and requires a [Node.js installation](https://nodejs.org/en/download) to run.
+The Permit CLI is now available via `npm` and requires [Node.js 22 or later](https://nodejs.org/en/download) to run.
 
 ```
 npm install -g @permitio/cli
@@ -76,13 +75,9 @@ Below is a categorized overview of all available Permit CLI commands:
   - [`permit env select`](#permit-env-select) – Switch active environment context.
 
 - [Terraform and IaC](#terraform-and-iac)
-  - [`permit env export terraform`](#permit-env-export-terraform)
+  - [`permit env export`](#permit-env-export)
 
 ### [Fine-Grained Authorization Configuration](#fine-grained-authorization-configuration-1)
-
-- [AI-Powered Policy Generation](#ai-powered-policy-generation)
-
-  - [`permit policy create ai`](#permit-policy-create-ai) - Use natural language to generate and apply structured RBAC policies using AI.
 
 - [Interactive Policy Wizard](#interactive-policy-wizard)
 
@@ -396,7 +391,7 @@ $ permit env select --api-key permit_key
 
 Define and enforce policies programmatically within DevOps pipelines.
 
-#### `permit env export terraform`
+#### `permit env export`
 
 Export your Permit environment configuration as a Terraform HCL file.
 
@@ -414,55 +409,24 @@ This is useful for users who want to start working with Terraform after configur
 Using the Permit key -
 
 ```bash
-$ permit env export terraform --api-key permit_key --file permit-config.tf
+$ permit env export --api-key permit_key --file permit-config.tf
 ```
 
 With the logged-in session -
 
 ```bash
-$ permit env export terraform --file permit-config.tf
+$ permit env export --file permit-config.tf
 ```
 
 Print out the output to the console -
 
 ```bash
-$ permit env export terraform
+$ permit env export
 ```
 
 The generated Terraform configuration uses `api_url = "https://api.permit.io"`.
 
 ## Fine-Grained Authorization Configuration
-
-Use natural language commands with AI to instantly set up and enforce fine-grained authorization policies.
-
-### AI-Powered Policy Generation
-
-Generate customized, ready-to-use policy structures using natural language
-
-#### `permit policy create ai`
-
-Allows you to create RBAC policies using natural language. Your descriptions will be converted using AI into structured Role-Based Access Control policies that can be applied to your [Permit.io](http://permit.io/) environment.
-
-**Arguments (Optional):**
-
-- `--api-key <string>` - Your [Permit.io](http://permit.io/) API key. If not provided, the command will use your stored credentials.
-
-### `env template apply`
-
-Use this command to apply a policy template to your current environment. This is useful for quickly setting up new environments with predefined configurations.
-The command is using the Terraform provider to apply the template, but it's not required to have Terraform installed.
-
-#### Options
-
-- `--api-key <string>` (Optional) - API Key to be used for the environment to apply the policy template
-- `--local` (Optional) - to run the Terraform command locally instead of the server (will fail if Terraform is not installed)
-- `--template <string>` (Optional) - skips the template choice and applies the given template. It will fail if the template does not exist
-
-#### Example
-
-```bash
-$ permit env template apply --template my-template
-```
 
 ### `env apply openapi`
 
@@ -571,10 +535,10 @@ For the more complex extensions that accept objects instead of strings, here's t
 
 ```json
 {
-	"subject_resource": "string", // Required: The source resource in the relation
-	"object_resource": "string", // Required: The target resource in the relation
-	"key": "string", // Optional: Unique identifier for the relation (generated if not provided)
-	"name": "string" // Optional: Human-readable name (generated if not provided)
+  "subject_resource": "string", // Required: The source resource in the relation
+  "object_resource": "string", // Required: The target resource in the relation
+  "key": "string", // Optional: Unique identifier for the relation (generated if not provided)
+  "name": "string" // Optional: Human-readable name (generated if not provided)
 }
 ```
 
@@ -582,11 +546,11 @@ For the more complex extensions that accept objects instead of strings, here's t
 
 ```json
 {
-	"key": "string", // Optional: Unique identifier for the derived role
-	"name": "string", // Optional: Human-readable name for the derived role
-	"base_role": "string", // Required: The role that grants the derived role
-	"derived_role": "string", // Required: The role to be derived
-	"resource": "string" // Optional: The resource that the derived role applies to (defaults to the path's resource)
+  "key": "string", // Optional: Unique identifier for the derived role
+  "name": "string", // Optional: Human-readable name for the derived role
+  "base_role": "string", // Required: The role that grants the derived role
+  "derived_role": "string", // Required: The role to be derived
+  "resource": "string" // Optional: The resource that the derived role applies to (defaults to the path's resource)
 }
 ```
 
@@ -715,7 +679,7 @@ This command will Replace User / Sync User in the system. If the user already ex
 
 - `api_key <string>`(optional) : a Permit API key to authenticate the operation. If not provided, the command will take the one you logged in with.
 
-- `key <string>` : A unique id by which Permit will identify the user for permission checks. If not given in the argument the interactive CLI is open to retrive the `key`. It has the alias as `user-id`.
+- `key <string>` : A unique id by which Permit will identify the user for permission checks. If not given in the argument the interactive CLI is open to retrieve the `key`. It has the alias as `user-id`.
 
 - `email <string>`: The email of the user. If synced, will be unique inside the environment.
 
@@ -838,38 +802,6 @@ $ permit api users unassign --user user@example.com --role admin --tenant defaul
 
 ---
 
-### `policy create simple`
-
-A simple policy table creation wizard with the resources, actions and roles.
-You can provide resources, actions, and roles as arguments or enter them interactively.
-
-#### Options
-
-- `api-key <string> ` Optional: The Permit API key of the environment.
-
-- `resources <string[]>` (Optional) : Array of resources in the format: "key:name@attribute1,attribute2"
-  - `key`: Resource Key
-  - `name`: Resource display Name
-  - `@attribute1,attribute2` : comma-seperated list of attributes.
-- `actions <string[]>` (Optional) : Array of actions in the format: "key:description@attribute1,attribute2"
-  - `key` : Action Key
-  - `description` : Action description
-  - `@attribute1,attribute2`: Comma-sperated list of attributes.
-- `roles <string[]>` (Optional) : Array of roles in the format: "role|resource:action|resource:action" or "role|resource"
-
-  - `role`: Role key
-  - `resource:action`: The resource and the action to declare the permissions.
-
-```bash
-$ permit policy create simple \
-  --api-key permit_key_abc123
-  --resources users:Users@department,role --resources posts:Posts@category \
-  --actions create:Create --actions read:Read \
-  --roles admin|users:create|posts:read --roles editor|posts
-```
-
----
-
 ### `test`
 
 This collection of commands helps you test and validate your authorization policies.
@@ -907,37 +839,6 @@ $ permit test run audit --users john@example.com alice@example.com --resources d
 # Limit the number of logs processed
 $ permit test run audit --max-logs 500
 ```
-
-### `policy create ai`
-
-This command allows you to create RBAC policies using natural language. It uses AI to convert your descriptions into structured Role-Based Access Control policies that can be applied to your Permit.io environment.
-
-#### Options
-
-- `--api-key <string>` (Optional) - Your Permit.io API key. If not provided, the command will use your stored credentials.
-
-#### Example
-
-**Example:**
-
-```bash
-$ permit policy create ai
-Type your prompt...
-A CRM SaaS application with different user types
-```
-
-This will start an interactive chat where you can describe your authorization requirements in natural language. The AI will convert your description into a structured RBAC policy with resources, roles, and permissions.
-
-For example, you could describe:
-
-- A CRM SaaS application with different user types
-- Baseline WordPress policy with extended self-service capabilities
-- A file storage system with varying levels of access
-- Internal ticket management system for production teams
-
-The AI will generate appropriate resources, roles, and permissions based on your description. The generated policy will be displayed in a table format showing the resources, actions, roles, and permissions. You can then approve or reject the generated policy.
-
-If you approve the policy, the CLI will apply the policy to your [Permit.io](http://permit.io/) environment, creating all the resources, roles, and permissions defined in the policy.
 
 ### Interactive Policy Wizard
 
@@ -980,11 +881,10 @@ You can provide resources, actions, and roles as arguments or enter them interac
   - `resource:action`: the resource and the action to declare the permissions.
 
 ```bash
-$ permit policy create simple \\
-  --api-key permit_key
-  --resources users:Users@department,role --resources posts:Posts@category \\
-  --actions create:Create --actions read:Read \\
-  --roles admin|users:create|posts:read --roles editor|posts
+permit policy create simple \
+  --resources users:Users@department,role --resources posts:Posts@category \
+  --actions create:Create --actions read:Read \
+  --roles 'admin|users:create|posts:read' --roles 'editor|posts'
 ```
 
 ### Template-Based Policy Setup
@@ -1011,18 +911,17 @@ $ permit env template list
 
 Applies a policy template to your current environment, which is useful for quickly setting up new environments with predefined configurations.
 
-> Note: The command uses the Terraform provider to apply the template, but a Terraform installation is not required.
+Install Terraform and put it on your PATH before using this command or choosing a template in `permit init`. The CLI runs `terraform init` and `terraform apply -auto-approve` locally. This changes the selected Permit environment immediately. The CLI removes the temporary working directory and state after the operation.
 
 **Arguments (Optional)**
 
 - `--api-key <string>` - API Key to be used for the environment to apply the policy template
-- `--local` - to run the Terraform command locally (instead of on the server - will fail if Terraform isn’t installed)
 - `--template <string>` - skips the template choice and applies the given template. Will fail if the template doesn’t exist.
 
 **Example:**
 
 ```bash
-$ permit env template apply --template mesa-verde-banking-dem
+$ permit env template apply --template mesa-verde-banking-demo
 ```
 
 ### API Commands
@@ -1478,10 +1377,10 @@ For the more complex extensions that accept objects instead of strings, here's t
 
 ```json
 {
-	"subject_resource": "string", // Required: The source resource in the relation
-	"object_resource": "string", // Required: The target resource in the relation
-	"key": "string", // Optional: Unique identifier for the relation (generated if not provided)
-	"name": "string" // Optional: Human-readable name (generated if not provided)
+  "subject_resource": "string", // Required: The source resource in the relation
+  "object_resource": "string", // Required: The target resource in the relation
+  "key": "string", // Optional: Unique identifier for the relation (generated if not provided)
+  "name": "string" // Optional: Human-readable name (generated if not provided)
 }
 ```
 
@@ -1489,11 +1388,11 @@ For the more complex extensions that accept objects instead of strings, here's t
 
 ```json
 {
-	"key": "string", // Optional: Unique identifier for the derived role
-	"name": "string", // Optional: Human-readable name for the derived role
-	"base_role": "string", // Required: The role that grants the derived role
-	"derived_role": "string", // Required: The role to be derived
-	"resource": "string" // Optional: The resource that the derived role applies to (defaults to the path's resource)
+  "key": "string", // Optional: Unique identifier for the derived role
+  "name": "string", // Optional: Human-readable name for the derived role
+  "base_role": "string", // Required: The role that grants the derived role
+  "derived_role": "string", // Required: The role to be derived
+  "resource": "string" // Optional: The resource that the derived role applies to (defaults to the path's resource)
 }
 ```
 
@@ -1531,43 +1430,14 @@ $ permit opa policy --server-url <http://localhost:8181> --api-key permit_key
 
 ## Development
 
-Permit CLI is based on Pastel, a library for building CLI applications using React-like syntax. The project is written in TypeScript and uses `tsc` to run the CLI commands in development.
-
-### Setting Up a Development Environment
-
-- Run `npm install`
-- Run `npm run dev`
-- Use the CLI with the following convention `node ./dist/cli.js command [options]`
-
-### Updating API Type Definitions
-
-The project uses TypeScript definitions generated from Permit.io's OpenAPI specs. These definitions are automatically updated weekly via GitHub Actions, but you can also update them locally:
-
-```bash
-npm run update-types
-```
-
-This will download the latest OpenAPI specifications from Permit.io's API endpoints and generate updated TypeScript definitions.
-
-### Adding New Commands
-
-To add a new command, you need to create a new file in the `src/commands` directory with the command name. The project is using the Pastel library to create the CLI commands. You can find the documentation [here](https://github.com/vadimdemedes/pastel?tab=readme-ov-file#commands).
-
-For a detailed command contribution guide, please refer to the [CONTRIBUTING.md](https://www.notion.so/CONTRIBUTING.md) file.
-
-### Writing Tests
-
-Permit CLI enforces a UT coverage level of >90% for the main code.
-
-The CLI uses [`vitest`](https://vitest.dev/) as its test framework. It also uses [`ink-testing-library`](https://github.com/vadimdemedes/ink-testing-library) to render the `Ink` components.
-
-- Run `npm run tests` for testing and coverage
+Use the Node version in `.nvmrc` and the pnpm version in `package.json`.
+See [the contributor guide](CONTRIBUTING.md) for setup, checks, API type generation and releases.
 
 ## Community
 
 We would love to chat with you about the Permit CLI. [Join our Slack community](https://io.permit.io/cli-slack) to chat about access control, open-source, and authorization.
 
-You can raise questions and request features be added to the roadmap in our [**GitHub discussions**](https://github.com/permitio/permit-cli/discussions) and report issues in [\*\*GitHub issues](https://github.com/permitio/permit-cli/issues).\*\*
+You can raise questions and request features be added to the roadmap in our [**GitHub discussions**](https://github.com/permitio/permit-cli/discussions) and report issues in [GitHub issues](https://github.com/permitio/permit-cli/issues).
 
 Like our project? Give us a ⭐️
 
@@ -1577,11 +1447,11 @@ We would love for you to contribute to this project and help make it even better
 
 As a contributor, here are the guidelines we would like you to follow:
 
-- [Code of Conduct](https://www.notion.so/CODE_OF_CONDUCT.md)
-- [Question or Problem?](https://www.notion.so/CONTRIBUTING.md#question)
-- [Issues and Bugs](https://www.notion.so/CONTRIBUTING.md#issue)
-- [Feature Requests](https://www.notion.so/CONTRIBUTING.md#feature)
-- [New Commands Guidelines](https://www.notion.so/CONTRIBUTING.md#new-command-guidelines)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Question or Problem?](CONTRIBUTING.md#question)
+- [Issues and Bugs](CONTRIBUTING.md#issue)
+- [Feature Requests](CONTRIBUTING.md#feature)
+- [New Commands Guidelines](CONTRIBUTING.md#new-command-guidelines)
 
 ## There's more!
 

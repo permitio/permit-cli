@@ -1,15 +1,20 @@
 terraform {
   required_providers {
     permitio = {
-      source = "permitio/permit-io"
+      source  = "permitio/permit-io"
       version = "~> 0.0.14"
     }
   }
 }
 
+variable "permit_api_key" {
+  type      = string
+  sensitive = true
+}
+
 provider "permitio" {
-  api_url = {{API_URL}}
-  api_key = {{API_KEY}}
+  api_url = "https://api.permit.io"
+  api_key = var.permit_api_key
 }
 
 # Resources
@@ -65,7 +70,7 @@ resource "permitio_role" "project__Member" {
   resource    = permitio_resource.project.key
   permissions = ["read"]
 
-  depends_on  = [permitio_resource.project]
+  depends_on = [permitio_resource.project]
 }
 resource "permitio_role" "task__Member" {
   key         = "Member"
@@ -73,7 +78,7 @@ resource "permitio_role" "task__Member" {
   resource    = permitio_resource.task.key
   permissions = ["read"]
 
-  depends_on  = [permitio_resource.task]
+  depends_on = [permitio_resource.task]
 }
 
 # Relations

@@ -1,83 +1,51 @@
-import React from 'react';
-import {
-	getFiles,
-	ApplyTemplate,
-	ApplyTemplateLocally,
-} from '../../source/lib/env/template/utils';
-import { useAuth } from '../../source/components/AuthProvider';
-import { describe, expect, it, vi } from 'vitest';
-import ApplyComponent from '../../source/components/env/template/ApplyComponent';
 import { render } from 'ink-testing-library';
-import delay from 'delay';
+import React from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import ApplyComponent from '#src/components/env/template/ApplyComponent.js';
+import { applyTemplate } from '#src/lib/env/template/utils.js';
 
-vi.mock('../../source/components/AuthProvider', () => ({
-	useAuth: vi.fn(() => ({
-		authToken: 'permit_key'.concat('a'.repeat(97)),
-	})),
-}));
-vi.mock('../../source/lib/env/template/utils', () => ({
-	getFiles: vi.fn(() => ['template1', 'template2']),
-	ApplyTemplate: vi.fn(async (filename: string, apiKey: string) => {
-		if (filename == 'error_message') {
-			return `Error : Apply Failed`;
-		}
-		if (filename == 'return_error') {
-			throw new Error('Failed to apply terraform');
-		}
-		return `FileName ${filename} is applied`;
-	}),
-	ApplyTemplateLocally: vi.fn(
-		async (filename: string, apiKey: string) =>
-			`FileName ${filename} is applied locally.`,
-	),
-	getResourceAndAction: vi.fn(() => ({
-		resource: 'resource',
-		action: 'action',
-	})),
+vi.mock('#src/components/AuthProvider.js', () => ({
+  useAuth: () => ({ authToken: 'fake-key' }),
 }));
 
-const enter = '\r';
-const arrowUp = '\u001B[A';
-const arrowDown = '\u001B[B';
+vi.mock('#src/lib/env/template/utils.js', () => ({
+  getFiles: () => ['first', 'second'],
+  applyTemplate: vi.fn(),
+}));
 
-describe('Render the selection and apply the component', () => {
-	const demoPermitKey = 'permit_key_a'.concat('a'.repeat(96));
-	it('renders the component', async () => {
-		const { stdout, stdin } = render(<ApplyComponent apiKey={demoPermitKey} />);
-		expect(stdout.lastFrame()).contains('template1');
-		expect(stdout.lastFrame()).contains('template2');
-		await delay(50);
-		stdin.write(arrowDown);
-		await delay(50);
-		stdin.write(enter);
-		await delay(50);
-		expect(stdout.lastFrame()).contain('FileName template2 is applied');
-	});
+describe('Template application', () => {
+  beforeEach(() => {
+    vi.mocked(applyTemplate).mockReset().mockResolvedValue({ resource: 'post', action: 'read' });
+  });
 
-	it('Checks for local argument', async () => {
-		const { stdin, stdout } = render(<ApplyComponent local />);
-		await delay(50);
-		stdin.write(enter);
-		await delay(50);
-		expect(stdout.lastFrame()).contains(
-			'FileName template1 is applied locally.',
-		);
-	});
-	it('given predefined template', async () => {
-		const { stdout } = render(<ApplyComponent template="template2" />);
-		await delay(50);
-		expect(stdout.lastFrame()).contains('FileName template2 is applied');
-	});
-	it('should Show error message', async () => {
-		const { stdout } = render(<ApplyComponent template="error_message" />);
-		await delay(50);
-		expect(stdout.lastFrame()).contains('Error : Apply Failed');
-	});
-	it('Should throw error', async () => {
-		const { stdout } = render(
-			<ApplyComponent template="return_error"></ApplyComponent>,
-		);
-		await delay(50);
-		expect(stdout.lastFrame()).contains('Failed to apply terraform');
-	});
+  it('applies an interactive selection and continues the setup wizard', async () => {
+    const onComplete = vi.fn();
+    const { stdin, lastFrame } = render(<ApplyComponent onComplete={onComplete} />);
+    expect(lastFrame()).toContain('first');
+    expect(lastFrame()).toContain('second');
+    await vi.waitFor(() => expect(stdin.listenerCount('readable')).toBeGreaterThan(0));
+    stdin.write('\u001B[B');
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/❯\s*second/u));
+    await new Promise(resolve => {
+      setImmediate(resolve);
+    });
+    stdin.write('\r');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Press Enter'));
+    expect(applyTemplate).toHaveBeenCalledWith('second', 'fake-key');
+    stdin.write('\r');
+    await vi.waitFor(() => expect(onComplete).toHaveBeenCalledWith('post', 'read'));
+  });
+
+  it('applies a named policy once without prompting', async () => {
+    const { lastFrame } = render(<ApplyComponent template="first" onComplete={vi.fn()} />);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Terraform applied successfully'));
+    expect(applyTemplate).toHaveBeenCalledExactlyOnceWith('first', 'fake-key');
+  });
+
+  it('reports an error to the setup wizard', async () => {
+    vi.mocked(applyTemplate).mockRejectedValueOnce(new Error('Install Terraform'));
+    const onError = vi.fn();
+    render(<ApplyComponent template="first" onError={onError} />);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledWith('Install Terraform'));
+  });
 });

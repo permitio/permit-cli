@@ -1,113 +1,96 @@
-import { describe, it, vi, expect, beforeAll } from 'vitest';
-import * as util from '../../../source/lib/env/template/utils';
-import * as fs from 'fs';
-import * as path from 'path';
-import * as child_process from 'child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { applyTemplate, getFiles } from '#src/lib/env/template/utils.js';
 
-vi.mock('fs');
-vi.mock('path');
-vi.mock('child_process');
+interface Invocation {
+  cwd: string;
+  env?: NodeJS.ProcessEnv;
+}
+const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
+vi.mock('node:child_process', () => ({
+  execFile(
+    command: string,
+    args: string[],
+    options: Invocation,
+    done: (error: Error | null) => void,
+  ) {
+    execute(command, args, options).then(() => done(null), done);
+  },
+}));
 
-describe('Template Utils Tests', () => {
-	beforeAll(() => {
-		vi.clearAllMocks();
-	});
-	it('should return list of template file names', () => {
-		const mockFiles = ['template1.tf', 'template2.tf'];
-		vi.spyOn(fs, 'readdirSync').mockReturnValue(mockFiles);
-		vi.spyOn(path, 'parse').mockImplementation(file => ({
-			name: file.split('.')[0],
-		}));
+const key = 'fake-test-credential';
 
-		const result = util.getFiles();
-		expect(result).toEqual(['template1', 'template2']);
-	});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.resetAllMocks();
+});
 
-	it('should apply template via API successfully', async () => {
-		const mockFileContent = 'Some terraform content with {{API_KEY}}';
-		const mockApiKey = 'mock-api-key';
-		const mockFileName = 'template1';
-		const mockResponse = { ok: true, json: vi.fn().mockResolvedValue({}) };
+describe('Local Terraform templates', () => {
+  it('lists only the bundled policies', () => {
+    expect(getFiles()).toEqual([
+      'blog-access',
+      'blogging-platform',
+      'expense-approval-system-policy',
+      'fga-tradeoffs',
+      'gateway-api-authorization',
+      'mesa-verde-banking-demo',
+      'orm-data-filtering',
+    ]);
+  });
 
-		vi.spyOn(fs, 'readFileSync').mockReturnValue(mockFileContent);
-		global.fetch = vi.fn().mockResolvedValue(mockResponse);
+  it.each(getFiles())(
+    'applies %s without sending the key to a server or writing it to disk',
+    async name => {
+      const request = vi.fn();
+      vi.stubGlobal('fetch', request);
+      execute.mockImplementation(async (command: string, args: string[], options: Invocation) => {
+        expect(command).toBe('terraform');
+        expect(args.join(' ')).not.toContain(key);
+        const config = readFileSync(join(options.cwd, 'config.tf'), 'utf8');
+        expect(config).not.toContain(key);
+        expect(config).not.toContain('{{');
+        expect(config).toMatch(/api_key\s*=\s*var\.permit_api_key/u);
+        expect(config).toMatch(/sensitive\s*=\s*true/u);
+      });
+      const policy = await applyTemplate(name, key);
+      expect(policy.resource).toBeTruthy();
+      expect(policy.action).toBeTruthy();
+      expect(execute).toHaveBeenCalledTimes(2);
+      const [init, apply] = execute.mock.calls;
+      expect(init[1]).toEqual(['init', '-input=false', '-no-color']);
+      expect(init[2].env).toBeUndefined();
+      expect(apply[1]).toEqual(['apply', '-input=false', '-auto-approve', '-no-color']);
+      expect(apply[2].env.TF_VAR_permit_api_key).toBe(key);
+      expect(apply[2].cwd).toBe(init[2].cwd);
+      expect(existsSync(init[2].cwd)).toBe(false);
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
 
-		const result = await util.ApplyTemplate(mockFileName, mockApiKey);
-		expect(result).toEqual(
-			'Success: The environment template is applied successfully.',
-		);
-	});
+  it('rejects missing credentials before starting Terraform', async () => {
+    await expect(applyTemplate('blog-access', '')).rejects.toThrow('API key is required');
+    expect(execute).not.toHaveBeenCalled();
+  });
 
-	it('should return an error if API request fails', async () => {
-		const mockFileContent = 'some terraform content';
-		const mockApiKey = 'mock-api-key';
-		const mockFileName = 'template1';
-		const mockResponse = {
-			ok: false,
-			status: 400,
-			json: vi.fn().mockResolvedValue({ error: 'Bad Request' }),
-		};
+  it.each(['', 'missing', '../templates/blog-access'])(
+    'rejects unknown names including %j',
+    async name => {
+      await expect(applyTemplate(name, key)).rejects.toThrow('permit env template list');
+      expect(execute).not.toHaveBeenCalled();
+    },
+  );
 
-		vi.spyOn(fs, 'readFileSync').mockReturnValue(mockFileContent);
-		global.fetch = vi.fn().mockResolvedValue(mockResponse);
+  it('reports missing Terraform and stops before apply', async () => {
+    execute.mockRejectedValue(Object.assign(new Error('not found'), { code: 'ENOENT' }));
+    await expect(applyTemplate('blog-access', key)).rejects.toThrow('Install Terraform');
+    expect(execute).toHaveBeenCalledOnce();
+    expect(existsSync(execute.mock.calls[0][2].cwd)).toBe(false);
+  });
 
-		const result = await util.ApplyTemplate(mockFileName, mockApiKey);
-		expect(result).toEqual(
-			'Error: Request failed with status code: 400: Bad Request',
-		);
-	});
-
-	it('should apply Terraform template locally', async () => {
-		const mockFileContent = 'some terraform content with {{API_KEY}}';
-		const mockApiKey = 'mock-api-key';
-		const mockFileName = 'template1';
-		const tempDir = 'mock-temp-dir';
-		const tempPath = path.join(tempDir, 'config.tf');
-
-		// Mock filesystem operations
-		vi.spyOn(fs, 'readFileSync').mockReturnValue(mockFileContent);
-		vi.spyOn(fs, 'mkdirSync').mockImplementation(() => {});
-		vi.spyOn(fs, 'writeFileSync').mockImplementation(() => {});
-		vi.spyOn(fs, 'rmSync').mockImplementation(() => {});
-		vi.spyOn(path, 'join').mockReturnValue(tempPath);
-
-		// Mock `exec` as an async function
-		vi.spyOn(child_process, 'exec').mockImplementation(
-			(cmd, options, callback) => {
-				callback(null, 'terraform output', ''); // Simulate successful execution
-			},
-		);
-
-		const result = await util.ApplyTemplateLocally(mockFileName, mockApiKey);
-		expect(result).toContain(
-			'Success: Terraform applied successfully.\nTerraform Output: terraform output',
-		);
-	});
-
-	it('should return an error if Terraform command fails', async () => {
-		const mockFileContent = 'some terraform content with {{API_KEY}}';
-		const mockApiKey = 'mock-api-key';
-		const mockFileName = 'template1';
-		const tempDir = 'mock-temp-dir';
-		const tempPath = path.join(tempDir, 'config.tf');
-
-		// Mock filesystem operations
-		vi.spyOn(fs, 'readFileSync').mockReturnValue(mockFileContent);
-		vi.spyOn(fs, 'mkdirSync').mockImplementation(() => {});
-		vi.spyOn(fs, 'writeFileSync').mockImplementation(() => {});
-		vi.spyOn(fs, 'rmSync').mockImplementation(() => {});
-		vi.spyOn(path, 'join').mockReturnValue(tempPath);
-
-		// Mock `exec` to simulate failure
-		vi.spyOn(child_process, 'exec').mockImplementation(
-			(cmd, options, callback) => {
-				callback(Error('mock error'), '', 'mock error'); // Simulate failure
-			},
-		);
-		try {
-			const _ = await util.ApplyTemplateLocally(mockFileName, mockApiKey);
-		} catch (res) {
-			expect(res).toBe('Error: mock error');
-		}
-	});
+  it('redacts errors and removes state on failed apply', async () => {
+    execute.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error(`failure ${key}`));
+    await expect(applyTemplate('blog-access', key)).rejects.toThrow('failure [redacted]');
+    expect(existsSync(execute.mock.calls[1][2].cwd)).toBe(false);
+  });
 });

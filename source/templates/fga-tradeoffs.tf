@@ -7,9 +7,14 @@ terraform {
   }
 }
 
+variable "permit_api_key" {
+  type      = string
+  sensitive = true
+}
+
 provider "permitio" {
-  api_url = {{API_URL}}
-  api_key = {{API_KEY}}
+  api_url = "https://api.permit.io"
+  api_key = var.permit_api_key
 }
 
 resource "permitio_resource" "visit" {

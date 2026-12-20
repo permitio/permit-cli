@@ -1,9 +1,5 @@
-export const generateVitestSample = (
-	pdp_url?: string,
-	config_path?: string,
-	api_key?: string,
-) => {
-	return `import { describe, it, expect } from 'vitest';
+export const generateVitestSample = (pdp_url?: string, config_path?: string, api_key?: string) =>
+  `import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { Permit } from 'permitio';
 
@@ -27,14 +23,9 @@ describe('Permit access checks', () => {
     });
   }
 });`;
-};
 
-export const generateJestSample = (
-	pdp_url?: string,
-	config_path?: string,
-	api_key?: string,
-) => {
-	return `import { describe, it, expect } from '@jest/globals';
+export const generateJestSample = (pdp_url?: string, config_path?: string, api_key?: string) =>
+  `import { describe, it, expect } from '@jest/globals';
 import { readFileSync } from 'fs';
 import { Permit } from 'permitio';
 
@@ -58,14 +49,9 @@ describe('Permit access checks', () => {
     });
   }
 });`;
-};
 
-export const generatePytestSample = (
-	pdp_url?: string,
-	config_path?: string,
-	api_key?: string,
-) => {
-	return `import json
+export const generatePytestSample = (pdp_url?: string, config_path?: string, api_key?: string) =>
+  `import json
 import pytest
 import asyncio
 import pytest_asyncio
@@ -92,4 +78,3 @@ async def test_permit_access(user, action, resource, expected):
     actual = await permit.check(user, action, resource)
     assert actual == expected
 `;
-};

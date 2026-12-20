@@ -1,63 +1,64 @@
 import React from 'react';
-import { AuthProvider } from '../../../components/AuthProvider.js';
-import { type infer as zInfer, string, object, number, boolean } from 'zod';
+import { AuthProvider } from '#src/components/AuthProvider.js';
+import { boolean, number, object, string } from 'zod';
+import type { infer as zInfer } from 'zod';
 import { option } from 'pastel';
-import APIListProxyComponent from '../../../components/api/proxy/APIListProxyComponent.js';
+import APIListProxyComponent from '#src/components/api/proxy/APIListProxyComponent.js';
 
 export const options = object({
-	apiKey: string()
-		.optional()
-		.describe(
-			option({
-				description: 'Your Permit.io API key',
-			}),
-		),
-	expandKey: boolean()
-		.optional()
-		.default(false)
-		.describe(
-			option({
-				description: 'Show full key values instead of truncated',
-				alias: 'e',
-			}),
-		),
-	page: number()
-		.optional()
-		.default(1)
-		.describe(
-			option({
-				description: 'Page number for pagination',
-				alias: 'p',
-			}),
-		),
-	perPage: number()
-		.optional()
-		.default(30)
-		.describe(
-			option({
-				description: 'Number of items per page',
-				alias: 'l',
-			}),
-		),
-	all: boolean()
-		.optional()
-		.default(false)
-		.describe(
-			option({
-				description: 'Fetch all pages of users',
-				alias: 'a',
-			}),
-		),
+  apiKey: string()
+    .optional()
+    .describe(
+      option({
+        description: 'Your Permit.io API key',
+      }),
+    ),
+  expandKey: boolean()
+    .optional()
+    .default(false)
+    .describe(
+      option({
+        description: 'Show full key values instead of truncated',
+        alias: 'e',
+      }),
+    ),
+  page: number()
+    .optional()
+    .default(1)
+    .describe(
+      option({
+        description: 'Page number for pagination',
+        alias: 'p',
+      }),
+    ),
+  perPage: number()
+    .optional()
+    .default(30)
+    .describe(
+      option({
+        description: 'Number of items per page',
+        alias: 'l',
+      }),
+    ),
+  all: boolean()
+    .optional()
+    .default(false)
+    .describe(
+      option({
+        description: 'Fetch all pages of users',
+        alias: 'a',
+      }),
+    ),
 });
 
-type Props = {
-	options: zInfer<typeof options>;
-};
+interface Props {
+  options: zInfer<typeof options>;
+}
 
-export default function Proxy({ options }: Props) {
-	return (
-		<AuthProvider scope={'environment'} permit_key={options.apiKey}>
-			<APIListProxyComponent options={{ ...options }} />
-		</AuthProvider>
-	);
+export default function Proxy({ options: args }: Props) {
+  return (
+    <AuthProvider scope={'environment'} permit_key={args.apiKey}>
+      <APIListProxyComponent options={{ ...args }} />
+    </AuthProvider>
+  );
 }

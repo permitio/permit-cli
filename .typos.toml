@@ -1,0 +1,3 @@
+[files]
+# Generated schema descriptions and lockfile integrity hashes are not authored text.
+extend-exclude = ["source/lib/api/*.d.ts", "pnpm-lock.yaml"]
