@@ -145,7 +145,7 @@ describe('Proxy Command', () => {
     });
 
     it('should validate mappingRules format', () => {
-      const validRule = 'post|https://api.test.com|res|act|10|{X:1}|regex';
+      const validRule = 'post|https://api.test.com|res|act|10|{X:1,X-Custom:two words}|regex';
       const result = proxyOptions.safeParse({
         key: 'k',
         mappingRules: [validRule],
@@ -158,6 +158,14 @@ describe('Proxy Command', () => {
       });
       expect(invalid.success).toBe(false);
     });
+
+    it.each(['X:1,', 'X:1,,Y:2', 'X:1,Y', 'X:1|Y:2', 'X:,Y:2'])(
+      'rejects invalid header pairs in mapping rules (%s)',
+      headers => {
+        const rule = `post|https://api.test.com|res|act|10|{${headers}}|regex`;
+        expect(proxyOptions.safeParse({ mappingRules: [rule] }).success).toBe(false);
+      },
+    );
 
     it('should accept multiple valid options together', () => {
       const payload = {

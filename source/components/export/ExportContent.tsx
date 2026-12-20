@@ -57,20 +57,13 @@ export const ExportContent: FC<{ options: ExportOptions }> = ({
         // If component has been unmounted, don't proceed
         if (!isSubscribed) return;
 
-        // Normalize the environment_id and project_id to match ExportScope
-        const normalizedScope = {
-          ...scope,
-          environment_id: scope.environment_id || undefined,
-          project_id: scope.project_id || undefined,
-        };
-
         setState(prev => ({
           ...prev,
           status: 'Initializing export...',
         }));
 
         // Run the export
-        const { hcl, warnings } = await exportConfig(normalizedScope);
+        const { hcl, warnings } = await exportConfig(scope);
 
         // If component has been unmounted, don't proceed
         if (!isSubscribed) return;
@@ -125,7 +118,7 @@ export const ExportContent: FC<{ options: ExportOptions }> = ({
     return () => {
       isSubscribed = false;
     };
-  }, []); // Empty dependency array with eslint disable comment
+  }, []);
 
   return (
     <>
@@ -135,7 +128,6 @@ export const ExportContent: FC<{ options: ExportOptions }> = ({
           <Text>{hclOutput}</Text>
         </Text>
       )}
-      {state.error && <Text color="red">{state.error}</Text>}
     </>
   );
 };

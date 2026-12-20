@@ -54,7 +54,7 @@ export const options = object({
   // "method|url|resource|action|priority|{Key:Value,...}|url_type"
   mappingRules: array(
     string().regex(
-      /^(?:get|put|post|delete|options|head|patch)\|https?:\/\/[^|]+?\|[A-Za-z0-9\-_]+(?:\|[^|]+)?(?:\|\d+)?(?:\|\{[^:}]+:[^:}]+(?:,[^:}]+:[^:}]+)*\})?(?:\|(?:regex|none))?$/iu,
+      /^(?:get|put|post|delete|options|head|patch)\|https?:\/\/[^|]+\|[A-Za-z0-9\-_]+(?:\|[^|]+)?(?:\|\d+)?(?:\|\{[^,:}|]+:[^,:}|]+(?:,[^,:}|]+:[^,:}|]+)*\})?(?:\|(?:regex|none))?$/iu,
       {
         message:
           'Mapping rule must start with a valid HTTP method, then a URL, then a resource (e.g. "get|https://api.example.com|users"), then optionally: "|action|priority|{headers}|url_type".',

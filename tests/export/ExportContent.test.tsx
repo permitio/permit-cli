@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import { ExportContent } from '#src/components/export/ExportContent.js';
 import { mockResources, mockValidateApiKeyScope } from '#tests/export/mocks/permit.js';
 import { mockUseAuth } from '#tests/export/mocks/hooks';
@@ -15,6 +15,8 @@ vi.mock('#src/components/AuthProvider', () => ({
 
 describe('ExportContent', () => {
   afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -37,6 +39,18 @@ describe('ExportContent', () => {
       expect(lastFrame()).not.toContain('Warnings during export');
       expect(lastFrame()).toContain('resource "permitio_resource" "document"');
     });
+  });
+
+  it('reports an incomplete scope once without logging the exception', async () => {
+    mockValidateApiKeyScope.mockResolvedValueOnce({
+      valid: true,
+      scope: { project_id: 'proj-123' },
+    });
+    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { lastFrame } = render(<ExportContent options={{ key: 'test-key' }} />);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Select a project'));
+    expect(lastFrame()?.match(/Failed to export configuration/gu)).toHaveLength(1);
+    expect(logError).not.toHaveBeenCalled();
   });
 
   it('handles validation errors', async () => {
