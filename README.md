@@ -70,6 +70,7 @@ Below is a categorized overview of all available Permit CLI commands:
 
   - [`permit env create`](#permit-env-create) – Create a new environment.
   - [`permit env copy`](#permit-env-copy) – Copy policies between environments.
+  - [`permit env data-migration`](#permit-env-data-migration) – Copy data into an existing environment.
   - [`permit env delete`](#permit-env-delete) – Delete an environment.
   - [`permit env member`](#permit-env-member) – Add members to an environment and assign roles.
   - [`permit env select`](#permit-env-select) – Switch active environment context.
@@ -91,6 +92,7 @@ Below is a categorized overview of all available Permit CLI commands:
 
 - [API Commands](#api-commands)
   - [`permit api sync user`](#permit-api-sync-user) - Create or update a user with attributes and role assignments.
+  - [`permit graph`](#permit-graph) – Save an interactive graph of environment relationships.
   - [`permit api users list`](#permit-api-users-list) - List all users in your Permit.io account.
   - [`permit api users assign`](#permit-api-users-assign) - Assign a role to a user within a specified tenant.
   - [`permit api users unassign`](#permit-api-users-unassign) - Remove a role assignment from a user.
@@ -134,9 +136,11 @@ Below is a categorized overview of all available Permit CLI commands:
 
 #### `permit login`
 
-You must log in to your [Permit.io](http://permit.io/) account to run commands.
-
-The `login` command will take you to the browser to perform user authentication and then let you choose the workspace, project, and environment for future command runs.
+Run `permit login` on a desktop to sign in through the browser and choose a workspace,
+project and environment. Over SSH or without a local desktop, use `permit login --api-key`
+with a key and a working system keychain. Login reports success after saving the key.
+If the browser cannot start or the callback times out, retry or supply a key directly
+to a command that accepts `--api-key`.
 
 **Arguments (Optional):**
 
@@ -297,27 +301,47 @@ $ permit env create --api-key permit_key --name "Development" --envKey "dev" --d
 
 #### `permit env copy`
 
-Developers and CI pipelines can use this command to enable secure blue-green deployment in the Software Development Lifecycle (SDLC). The command will get the source and destination environments as options and copy the policies from one to another.
-
-This will let you run your tests again in a non-production environment and safely merge them into production after the tests.
-
-**Arguments (Required):**
-
-- `--api-key <string>` - a Permit API key at the project level or higher to authenticate the operation
-
-**Arguments (Optional - Will prompt if not provided):**
-
-- `--from <string>` - the source environment to copy the policies from
-- `--to <string>` - the destination environment to copy the policies to
-- `--name <string>` - the name of a new environment to copy the policies to
-- `--description <string>` - the description of a new environment to copy the policies to
-- `--conflict-strategy <fail | overwrite>` - the strategy to handle conflicts when copying policies (`default: fail`)
-
-**Example:**
+Copy policy to a new or existing environment in the same project. Use a project or
+organization API key, either saved or supplied with `--api-key`. With an organization key,
+select a project interactively or pass `--project`. Projects and environments accept an
+ID, key or unique name.
 
 ```bash
-$ permit env copy --api-key permit_key --from staging --to production --conflict-strategy overwrite
+permit env copy --from staging --name "QA" --description "Test policies"
+permit env copy --from staging --to qa --data-migration
 ```
+
+Use `--from` for the source. For an existing target, `--to` takes precedence over `--name`
+and `--description`. By default the command copies only policies. With `--data-migration`,
+it also copies data after the API confirms the policy copy and the target identity.
+
+#### `permit env data-migration`
+
+Copy data between two existing environments in the same project without copying policy.
+Use the same credentials and `--project` option as for `permit env copy`. Choose a source
+and a target interactively or specify both in scripts.
+
+```bash
+permit env data-migration --source staging --target qa
+permit env data-migration --source staging --target qa --skip-resources
+```
+
+Data includes tenants, users, memberships, resource instances, role assignments and
+relationships. The same options apply to `env copy --data-migration`.
+
+- `--skip-users` omits users, memberships and all role assignments.
+- `--skip-resources` omits instances, instance grants and relationships.
+- Choose at most one skip option. Both modes copy tenants.
+- `--conflict-strategy fail` is the default for an existing target, following
+  [Permit environment copy](https://docs.permit.io/manage-your-account/creating-environments/).
+  Use `--conflict-strategy overwrite` to update conflicting records. With `env copy`, the
+  strategy also applies to the policy copy.
+
+The CLI reads paginated data from both environments into memory and checks the target schema
+and conflicts before writing data. It skips identical records and keeps target-only data.
+A failed write blocks records that depend on it. The command reports counts and exits with
+an error on partial failure. Review the target before retrying. A completed policy copy
+and successful data writes remain in place.
 
 ---
 
@@ -394,38 +418,25 @@ Define and enforce policies programmatically within DevOps pipelines.
 
 #### `permit env export`
 
-Export your Permit environment configuration as a Terraform HCL file.
-
-This is useful for users who want to start working with Terraform after configuring their Permit settings through the UI or API. The command exports all environment content (resources, roles, user sets, resource sets, condition sets) in the Permit Terraform provider format.
-
-**Note:** The export includes all roles, including default roles (admin, editor, viewer) with their actual permissions. This allows you to manage role permissions consistently across environments using Infrastructure as Code. The Terraform provider will update existing roles or create them if they don't exist.
-
-**Arguments (Optional)**
-
-- `--api-key <string>` - a Permit API key to authenticate the operation. If not provided, the command will use the AuthProvider to get the API key you logged in with.
-- `--file <string>` - a file path where the exported HCL should be saved. If not provided, the output will be printed to the console.
-
-**Examples:**
-
-Using the Permit key -
+Generate Terraform configuration from an environment’s policy. Use your saved environment
+credentials or supply `--api-key`. Without `--file`, the CLI prints the HCL in the terminal.
 
 ```bash
-$ permit env export --api-key permit_key --file permit-config.tf
+permit env export --file permit-config.tf
 ```
 
-With the logged-in session -
+The export covers resources, actions, action groups, roles (including default roles),
+relations, derived roles, user attributes, condition sets and policy grants. If a request
+fails or references cannot be resolved, the CLI stops before writing the file.
 
-```bash
-$ permit env export --file permit-config.tf
-```
+The generated configuration pins the official
+[`permitio/permit-io` provider](https://registry.terraform.io/providers/permitio/permit-io/1.2.0/docs)
+to `1.2.0` and declares a sensitive `PERMIT_API_KEY` input variable. Export does not run
+Terraform, create state or modify the environment. Before using an export with existing
+state, back up the state, read the [provider upgrade guide][provider-upgrade] and inspect
+the Terraform plan. Export does not import existing objects into state.
 
-Print out the output to the console -
-
-```bash
-$ permit env export
-```
-
-The generated Terraform configuration uses `api_url = "https://api.permit.io"`.
+[provider-upgrade]: https://github.com/permitio/terraform-provider-permit-io/blob/v1.1.0/docs/guides/version-1-upgrade.md
 
 ## Fine-Grained Authorization Configuration
 
@@ -741,27 +752,7 @@ This collection of commands provides direct access to Permit.io's API functional
 
 This collection of commands helps you manage users in your Permit.io account.
 
-### `api users list`
-
-Use this command to list all users in your Permit.io account.
-
-#### Options
-
-- `--api-key <string>` (Optional) - your Permit.io API key
-- `--project-id <string>` (Optional) - Permit.io Project ID
-- `--env-id <string>` (Optional) - Permit.io Environment ID
-- `--expand-key` (Optional) - show full key values instead of truncated (default: false)
-- `--page <number>` (Optional) - page number for pagination (default: 1)
-- `--per-page <number>` (Optional) - number of items per page (default: 50)
-- `--role <string>` (Optional) - filter users by role
-- `--tenant <string>` (Optional) - filter users by tenant
-- `--all` (Optional) - fetch all pages of users (default: false)
-
-#### Example
-
-```bash
-$ permit api users list
-```
+See [`permit api users list`](#permit-api-users-list) for pagination, filters and instance roles.
 
 ### `api users assign`
 
@@ -803,43 +794,7 @@ $ permit api users unassign --user user@example.com --role admin --tenant defaul
 
 ---
 
-### `test`
-
-This collection of commands helps you test and validate your authorization policies.
-
-### `test run audit`
-
-This command reads your recent authorization decision logs from Permit API and runs the same checks against a PDP instance to verify consistency between environments.
-
-The command is particularly useful for validating that policy changes don't break existing authorization behavior and for testing a new PDP instance against production decisions.
-
-#### Options
-
-- `--pdp-url <string>` (Optional) - URL of the PDP to verify against (default: `http://localhost:7766`)
-- `--time-frame <number>` (Optional) - Number of hours to fetch audit logs for (between 6 to 72, default: 24)
-- `--source-pdp <string>` (Optional) - ID of the PDP to filter audit logs from
-- `--users <string[]>` (Optional) - Filter logs by specific users (can provide multiple)
-- `--resources <string[]>` (Optional) - Filter logs by specific resources (can provide multiple)
-- `--tenant <string>` (Optional) - Filter logs by specific tenant
-- `--action <string>` (Optional) - Filter logs by specific action
-- `--decision <allow | deny>` (Optional) - Filter logs by decision outcome
-- `--max-logs <number>` (Optional) - Maximum number of logs to process (useful for limiting large audit operations)
-
-#### Example
-
-```bash
-# Basic test against local PDP using last 24 hours of audit logs
-$ permit test run audit
-$ permit test run audit --pdp-url http://localhost:7766
-# Test against custom PDP URL with filters
-$ permit test run audit --pdpUrl http://my-pdp.example.com:7766 --timeFrame 48 --action read --decision allow
-
-# Test with multiple users and resources
-$ permit test run audit --users john@example.com alice@example.com --resources document:123 folder:456
-
-# Limit the number of logs processed
-$ permit test run audit --max-logs 500
-```
+See [Policy testing](#policy-testing-1) for audit replay and generated authorization checks.
 
 ### Interactive Policy Wizard
 
@@ -893,40 +848,37 @@ permit policy create simple \
 
 ### Template-Based Policy Setup
 
-Use pre-built policy templates to automate rule creation for different industries.
-
 #### `permit env template list`
 
-List all the available policy templates to apply to your environment.
-
-**Arguments (Optional)**
-
-- `--api-key <string>` - API Key to be used for the environment to apply the Terraform template
-
-**Example:**
+List the eight bundled templates, including the `lmsapp` example. This command runs
+offline without credentials.
 
 ```bash
-$ permit env template list
+permit env template list
 ```
-
----
 
 #### `permit env template apply`
 
-Applies a policy template to your current environment, which is useful for quickly setting up new environments with predefined configurations.
-
-Install Terraform and put it on your PATH before using this command or choosing a template in `permit init`. The CLI runs `terraform init` and `terraform apply -auto-approve` locally. This changes the selected Permit environment immediately. The CLI removes the temporary working directory and state after the operation.
-
-**Arguments (Optional)**
-
-- `--api-key <string>` - API Key to be used for the environment to apply the policy template
-- `--template <string>` - skips the template choice and applies the given template. Will fail if the template doesn’t exist.
-
-**Example:**
+Apply a template to the selected environment through the Permit APIs. The template
+option in `permit init` uses the same workflow. Neither command requires Terraform.
 
 ```bash
-$ permit env template apply --template mesa-verde-banking-demo
+permit env template apply --template mesa-verde-banking-demo
 ```
+
+Use `--api-key` for an environment key or use your saved session. Omit `--template`
+to choose interactively. Selecting a template starts the operation immediately.
+
+The CLI checks existing policy objects before writing, skips compatible objects and
+stops on conflicts. It creates missing objects in dependency order. If a request fails,
+the CLI reports where it stopped. Inspect the changes before retrying, since earlier
+writes remain in the environment.
+
+#### `permit graph`
+
+Save the environment’s relationship graph to `permit-graph.html` in the current directory.
+If the browser cannot open, use the printed path to view the file. The file contains
+environment data, so share it only with people who should have access.
 
 ### API Commands
 
@@ -968,30 +920,19 @@ $ permit api sync user
 
 #### `permit api users list`
 
-List all users in Permit.
-
-**Arguments (Optional):**
-
-- `--api-key <string>` - your Permit API key
-- `--project-id <string>` - your Permit project ID
-- `--env-id <string>` - your Permit environment ID
-- `--expand-key` - show full key values instead of truncated (`default: false`)
-- `--page <number>` - page number for pagination (`default: 1`)
-- `--per-page <number>` - number of items per page (`default: 50`)
-- `--role <string>` - filter users by role
-- `--tenant <string>` - filter users by tenant
-- `--all` - fetch all pages of users (`default: false`)
-
-**Example:**
+List users with an environment key (`--api-key`) or your saved session. Use `--project-id`
+and `--env-id` to specify the project and environment. Filter by `--tenant` or `--role`.
 
 ```bash
-$ permit api users list
-	--tenant default
-	--role admin
-	--all
+permit api users list --tenant default --role admin --all
+permit api users list --include-resource-instance-roles --expand-key --per-page 25
 ```
 
-In the example above, we fetch a list of all users with the admin role in the default tenant.
+- `--page` starts at 1. `--per-page` accepts 1 to 100 users and defaults to 50.
+- `--all` (`-a`) fetches every page from page 1.
+- `--include-resource-instance-roles` (`-i`) includes the tenant, role and resource instance
+  for each instance assignment.
+- `--expand-key` shows full keys.
 
 ---
 
@@ -1129,91 +1070,52 @@ This collection of commands helps you test and validate your authorization polic
 
 #### `permit test run audit`
 
-This command reads your recent authorization decision logs from the Permit API and runs the same checks against a PDP instance to verify consistency between environments.
+Replay logged authorization requests against a PDP and compare each decision with the
+original. Each request retains its recorded tenant, resource and context.
 
-The command is particularly useful for validating that policy changes don't break existing authorization behavior and for testing a new PDP instance against production decisions.
-
-**Arguments (Optional)**
-
-- `--api-key <string>` - API Key to be used for test generation.
-- `--pdp-url <string>` - URL of the PDP to verify against (default: `http://localhost:7766`)
-- `--time-frame <number>` - Number of hours to fetch audit logs for (Between 6 and 72, `default: 24`)
-- `--source-pdp <string>` - ID of the PDP to filter audit logs from
-- `--users <string[]>` - Filter logs by specific users (can provide multiple)
-- `--resources <string[]>` - Filter logs by specific resources (can provide multiple)
-- `--tenant <string>` - Filter logs by specific tenant
-- `--action <string>` - Filter logs by specific action
-- `--decision <allow | deny>` - Filter logs by decision outcome
-- `--max-logs <number>` - Maximum number of logs to process (useful for limiting large audit operations)
-
-**Examples:**
-
-Basic test against local PDP using the last 24 hours of audit logs:
-
-```
-$ permit test run audit --pdp-url <http://localhost:7766>
+```bash
+permit test run audit --time-frame 48 --action read --decision allow
+permit test run audit --pdp-url http://localhost:7766 --tenant default --max-logs 100
 ```
 
-Testing against custom PDP URL with filters:
+The default source is the Permit API and the default target is `http://localhost:7766`.
+Use HTTPS for remote URLs. HTTP is accepted for loopback addresses.
 
-```
-$ permit test run audit --pdpUrl <http://my-pdp.example.com:7766> --timeFrame 48 --action read --decision allow
-```
+- Set `--api-url` to change the log source. An alternate source requires `--api-key` or
+  `PERMIT_API_KEY`. The default source also accepts saved credentials.
+- Set `--pdp-url` to change the target. Set `PERMIT_PDP_API_KEY` for a separate target key.
+  A local PDP or the Permit Cloud PDP can use the source key. For other remote targets,
+  supply a separate key or explicitly pass `--api-key` to use one key at both endpoints.
+- `--time-frame` accepts 6 to 72 hours and defaults to 24. `--max-logs` defaults to 1,000.
+- Filter by `--source-pdp`, `--users`, `--resources`, `--tenant`, `--action` or
+  `--decision` (`allow` or `deny`).
 
-Testing with multiple users and resources:
-
-```
-$ permit test run audit --users john@example.com alice@example.com --resources document:123 folder:456
-```
-
-Testing with a limit on the number of logs processed:
-
-```
-$ permit test run audit --max-logs 500
-```
+Replay exits with 0 when all decisions match, 1 on differences and 2 when no logs
+match or a comparison cannot be completed.
 
 ### Execute E2E tests
 
-Simulate real-world user interactions and business flows to see how policies affect overall application behavior.
-
 #### `permit test generate e2e`
 
-Generate end‑to‑end test configurations (and optionally test data) for your policy.
-
-**Arguments (Optional):**
-
-- `--api-key <string>` - API Key to be used for test generation.
-- `--dry-run <boolean>` - If set, generates test cases and mock data **without** making any changes in Permit.
-- `--models <string_array>` - List of model names to generate tests for. `default: RBAC`.
-- `--path <string>` - Filesystem path where the generated JSON config should be saved (recommended).
-
-> Note: All flags are optional. If you omit `--models`, only the default RBAC model will be processed. If you omit `--dry-run`, real data and users will be created in Permit.
-
-**Examples:**
-
-Generate tests for the default RBAC model, and save the config to disk. Creates end‑to‑end tests for the `RBAC` model and writes the generated JSON config to `logb.json`
+Generate policy checks for `RBAC` (the default), `ABAC` or both. Start with `--dry-run`
+to read the policy without creating any data in Permit. **Omitting `--dry-run` creates
+a test tenant and users in the selected environment.**
 
 ```bash
-  $ permit test generate e2e --models=RBAC --path=logb.json
+permit test generate e2e --models RBAC ABAC --dry-run --path checks.json
+permit test generate e2e --models ABAC --dry-run --snippet vitest --snippet-path policy.test.js
 ```
 
-Generate tests for RBAC, save the config, but don't apply changes (dry run). This is the same as above, but in dry‑run mode, so no changes are made in Permit.
+Use a saved session or pass `--api-key`. Without `--path`, the CLI prints the result.
+With `--snippet jest`, `--snippet vitest` or `--snippet pytest`, the configuration defaults
+to `authz-test.json`. Use `--snippet-path` to save the test separately or omit it to print
+the test. Set `PERMIT_API_KEY` when running generated tests. Dry runs do not provision the
+fixtures needed to run the checks.
 
-```bash
-  $ permit test generate e2e --models=RBAC --path=logb.json --dry-run
-```
-
-Generate tests for the RBAC model without saving the config (dry run). This function generates test cases and mock data for `RBAC`, does not save a config file or apply changes, and prints to the terminal.
-
-```bash
-  $ permit test generate e2e --models=RBAC --dry-run
-```
-
-Generate and apply tests for the RBAC model with default settings. Runs end‑to‑end test generation for `RBAC` using real data (no dry run) and without writing a config file, and prints to the terminal.
-
-```bash
-  $ permit test generate e2e --models=RBAC
-```
+ABAC generation supports conjunctions (`allOf`), scalar equality and inequality, numeric
+comparisons, `in` lists and simple references between custom user and resource attributes.
+Unsupported conditions such as `anyOf`, inherited condition sets and cyclic references
+stop generation before the CLI creates a tenant or users.
 
 #### `permit test generate code-sample`
 
