@@ -71,6 +71,34 @@ describe('Terraform export reads', () => {
     ]);
   });
 
+  it.each([
+    { data: [], total_count: 2 },
+    { data: [{ key: 'child' }], total_count: 3 },
+    { data: [{ key: 'child' }, { key: 'other' }], total_count: 2 },
+    { data: [{ key: 'child' }] },
+    [{ key: 'child' }],
+  ])('rejects an inconsistent continuation page %#', async continuation => {
+    const fetchPage = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ data: [{ key: 'parent' }], total_count: 2 }))
+      .mockResolvedValueOnce(Response.json(continuation));
+    vi.stubGlobal('fetch', fetchPage);
+    const { api } = createExportClient('test-key', scope);
+    await expect(api.resourceRelations.list({ resourceKey: 'doc' })).rejects.toThrow(
+      'Incomplete or inconsistent',
+    );
+  });
+
+  it('stops when an endpoint repeats the previous full page', async () => {
+    const page = Array.from({ length: 100 }, (_, index) => ({ key: String(index) }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(Response.json(page)).mockResolvedValueOnce(Response.json(page)),
+    );
+    const { api } = createExportClient('test-key', scope);
+    await expect(api.roles.list()).rejects.toThrow('Repeated page');
+  });
+
   it('rejects missing environment scope before making a request', () => {
     const fetchPage = vi.fn();
     vi.stubGlobal('fetch', fetchPage);
