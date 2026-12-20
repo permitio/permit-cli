@@ -4,7 +4,7 @@ import zod from 'zod';
 import { AuthProvider } from '#src/components/AuthProvider.js';
 import ApplyComponent from '#src/components/env/template/ApplyComponent.js';
 
-export const description = 'Apply a bundled policy template with local Terraform (auto-approved).';
+export const description = 'Apply a bundled policy template directly through the Permit API.';
 
 export const options = zod.object({
   apiKey: zod

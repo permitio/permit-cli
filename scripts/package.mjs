@@ -19,7 +19,7 @@ export function checkPackageFiles(paths) {
   for (const file of files.filter(entry => entry.isFile() && !entry.name.endsWith('.d.ts'))) {
     const directory = file.parentPath.replace(/^source/u, 'dist');
     const output = join(directory, file.name.replace(/\.tsx?$/u, '.js')).replaceAll(sep, '/');
-    assert.match(output, /\.(?:js|tf|hcl|html|java|py|go|rb|cs)$/u, 'Unexpected source asset');
+    assert.match(output, /\.(?:js|hcl|html|java|py|go|rb|cs)$/u, 'Unexpected source asset');
     expected.add(output);
   }
   for (const file of paths) {

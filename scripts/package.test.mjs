@@ -28,8 +28,9 @@ it('rejects stale commands and missing assets in a release archive', () => {
   }
   checkPackageFiles(paths);
   expect(() => checkPackageFiles([...paths, 'dist/commands/obsolete.js'])).toThrow('obsolete.js');
-  paths.delete('dist/templates/blog-access.tf');
-  expect(() => checkPackageFiles(paths)).toThrow('blog-access.tf');
+  expect(() => checkPackageFiles([...paths, 'dist/templates/old.tf'])).toThrow('old.tf');
+  paths.delete('dist/lib/env/template/definitions/blog-access.js');
+  expect(() => checkPackageFiles(paths)).toThrow('blog-access.js');
 });
 
 it('requires every PR job in the CI result', () => {
@@ -47,7 +48,7 @@ const help = (...args) =>
   });
 
 it('loads the compiled commands without a native keychain', () => {
-  expect(help('env', 'template', 'apply')).toContain('local Terraform');
+  expect(help('env', 'template', 'apply')).toContain('Permit API');
   expect(help('env', 'export')).toContain('--file');
   expect(help('env', 'export')).not.toContain('generators');
   expect(help('policy', 'create')).toContain('simple');

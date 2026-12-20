@@ -24,7 +24,7 @@ export default function PolicyStepComponent({ onComplete, onError }: Props) {
       <SelectInput
         items={[
           { label: 'Create a simple policy', value: 'simple' },
-          { label: 'Use a template (requires local Terraform, auto-approved)', value: 'template' },
+          { label: 'Apply a bundled template to this environment', value: 'template' },
         ]}
         onSelect={item => setStep(item.value === 'simple' ? 'simple' : 'template')}
       />
