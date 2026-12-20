@@ -1,10 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createExportClient } from '#src/lib/env/export/client.js';
 import { RelationGenerator } from '#src/lib/env/export/generators/RelationGenerator';
 import type { WarningCollector } from '#src/lib/env/export/types';
 
 describe('RelationGenerator', () => {
   let warningCollector: WarningCollector;
   let mockPermit: any;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
 
   beforeEach(() => {
     warningCollector = {
@@ -126,27 +131,28 @@ describe('RelationGenerator', () => {
   });
 
   it('handles paginated responses', async () => {
-    // Setup resources
-    mockPermit.api.resources.list.mockResolvedValue([{ key: 'document', name: 'Document' }]);
-
-    // Return a paginated response instead of an array
-    mockPermit.api.resourceRelations.list.mockResolvedValue({
-      data: [
-        {
-          key: 'owner',
-          name: 'Owner',
-          subject_resource: 'user',
-          object_resource: 'document',
-        },
-      ],
-      pagination: {
-        total_count: 1,
-        page: 1,
-        per_page: 10,
-      },
-    });
-
-    const generator = new RelationGenerator(mockPermit, warningCollector);
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json([{ key: 'document', name: 'Document' }]))
+        .mockResolvedValueOnce(
+          Response.json({
+            data: [
+              {
+                key: 'owner',
+                name: 'Owner',
+                subject_resource: 'user',
+                object_resource: 'document',
+              },
+            ],
+            total_count: 1,
+            page_count: 1,
+          }),
+        ),
+    );
+    const permit = createExportClient('test-key', { project_id: 'project', environment_id: 'env' });
+    const generator = new RelationGenerator(permit, warningCollector);
     const result = await generator.generateHCL();
 
     // Should contain relation data

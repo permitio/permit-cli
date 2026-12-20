@@ -1,4 +1,4 @@
-import type { Permit } from 'permitio';
+import type { ExportClient } from '#src/lib/env/export/client.js';
 import type { HCLGenerator, WarningCollector } from '#src/lib/env/export/types.js';
 import { createSafeId } from '#src/lib/env/export/utils.js';
 import Handlebars from 'handlebars';
@@ -27,7 +27,7 @@ export class UserSetGenerator implements HCLGenerator {
   private sharedUserAttributes: UserAttribute[] = [];
 
   constructor(
-    private permit: Permit,
+    private permit: ExportClient,
     private warningCollector: WarningCollector,
   ) {
     Handlebars.registerHelper('formatConditions', conditions => {
@@ -194,7 +194,7 @@ export class UserSetGenerator implements HCLGenerator {
       // Get user attributes first (either shared or fetched)
       await this.fetchUserAttributes();
 
-      const conditionSets = await this.permit.api.conditionSets.list({});
+      const conditionSets = await this.permit.api.conditionSets.list();
 
       const userSets: UserSetData[] = [];
 

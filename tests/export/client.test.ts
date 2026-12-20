@@ -1,0 +1,93 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createExportClient } from '#src/lib/env/export/client.js';
+
+const scope = { project_id: 'project', environment_id: 'environment' };
+const base = '/v2/schema/project/environment';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('Terraform export reads', () => {
+  it('uses the validated environment and key for each schema and facts endpoint', async () => {
+    const requests: Request[] = [];
+    vi.stubGlobal('fetch', (request: Request) => {
+      requests.push(request);
+      const data = request.url.endsWith('/__user') ? { key: '__user' } : [];
+      return Promise.resolve(Response.json(data));
+    });
+
+    const { api } = createExportClient('test-key', scope);
+    await expect(api.resources.get('__user')).resolves.toEqual({ key: '__user' });
+    await api.resources.list();
+    await api.roles.list();
+    await api.resourceRoles.list({ resourceKey: 'my document' });
+    await api.resourceRelations.list({ resourceKey: 'my document' });
+    await api.conditionSets.list();
+    await api.conditionSetRules.list();
+
+    expect(requests.map(request => new URL(request.url).pathname)).toEqual([
+      `${base}/resources/__user`,
+      `${base}/resources`,
+      `${base}/roles`,
+      `${base}/resources/my%20document/roles`,
+      `${base}/resources/my%20document/relations`,
+      `${base}/condition_sets`,
+      '/v2/facts/project/environment/set_rules',
+    ]);
+    for (const request of requests) {
+      expect(request.method).toBe('GET');
+      expect(request.headers.get('Authorization')).toBe('Bearer test-key');
+    }
+  });
+
+  it('reads subsequent pages after a full array response', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, index) => ({ key: String(index) }));
+    const fetchPage = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(firstPage))
+      .mockResolvedValueOnce(Response.json([{ key: 'last' }]));
+    vi.stubGlobal('fetch', fetchPage);
+    const { api } = createExportClient('test-key', scope);
+    await expect(api.resources.list()).resolves.toEqual([...firstPage, { key: 'last' }]);
+    expect(fetchPage.mock.calls.map(([request]) => new URL(request.url).search)).toEqual([
+      '?page=1&per_page=100',
+      '?page=2&per_page=100',
+    ]);
+  });
+
+  it('combines response envelopes up to the reported total', async () => {
+    const fetchPage = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ data: [{ key: 'parent' }], total_count: 2 }))
+      .mockResolvedValueOnce(Response.json({ data: [{ key: 'owner' }], total_count: 2 }));
+    vi.stubGlobal('fetch', fetchPage);
+    const { api } = createExportClient('test-key', scope);
+    await expect(api.resourceRelations.list({ resourceKey: 'document' })).resolves.toEqual([
+      { key: 'parent' },
+      { key: 'owner' },
+    ]);
+  });
+
+  it('rejects missing environment scope before making a request', () => {
+    const fetchPage = vi.fn();
+    vi.stubGlobal('fetch', fetchPage);
+    expect(() => createExportClient('test-key', { project_id: 'project' })).toThrow('environment');
+    expect(fetchPage).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed lists', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ data: 'invalid' })));
+    const { api } = createExportClient('test-key', scope);
+    await expect(api.roles.list()).rejects.toThrow('Expected a list');
+  });
+
+  it('reports HTTP errors without returning the server response as export data', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(Response.json({ detail: 'private' }, { status: 403 })),
+    );
+    const { api } = createExportClient('test-key', scope);
+    await expect(api.roles.list()).rejects.toThrow('HTTP 403');
+  });
+});

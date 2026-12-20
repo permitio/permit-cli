@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { applyTemplate, getFiles } from '#src/lib/env/template/utils.js';
 import SelectInput from 'ink-select-input';
 import { Box, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import { useAuth } from '#src/components/AuthProvider.js';
 
 interface Props {

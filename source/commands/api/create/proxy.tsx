@@ -66,7 +66,6 @@ export const options = object({
       option({
         description:
           'Mapping rules to route requests. Format: "method|url|resource|[action]|[priority]|[{Key:Value,...}]|[url_type]". In case mapping rules argument(s) are provided, all the single mapping rule arguments will get ignored',
-        alias: 'mapping-rules',
       }),
     ),
 
@@ -80,7 +79,6 @@ export const options = object({
       option({
         description:
           'HTTP method for a single mapping rule (ignored if the mapping-rules arguments present).',
-        alias: 'mapping-rule-method',
       }),
     ),
 
@@ -91,7 +89,6 @@ export const options = object({
       option({
         description:
           'Target URL for a single mapping rule (ignored if the mapping-rules arguments present).',
-        alias: 'mapping-rule-url',
       }),
     ),
 
@@ -104,7 +101,6 @@ export const options = object({
       option({
         description:
           'Resource to match against the request (no leading slash) (ignored if the mapping-rules arguments present).',
-        alias: 'mapping-rule-resource',
       }),
     ),
 
@@ -114,7 +110,6 @@ export const options = object({
       option({
         description:
           'Optional action name for the mapping rule (ignored if the mapping-rules arguments present).',
-        alias: 'mapping-rule-action',
       }),
     ),
 
@@ -126,7 +121,6 @@ export const options = object({
       option({
         description:
           'Optional priority (positive integer) for the mapping rule (ignored if the mapping-rules arguments present).',
-        alias: 'mapping-rule-priority',
       }),
     ),
 
@@ -140,7 +134,6 @@ export const options = object({
       option({
         description:
           'Optional list of headers, each as "Key:Value" (ignored if the mapping-rules arguments present).',
-        alias: 'mapping-rule-headers',
       }),
     ),
 
@@ -150,7 +143,6 @@ export const options = object({
       option({
         description:
           'How to interpret the URL: "regex" or "none" (ignored if the mapping-rules arguments present).',
-        alias: 'mapping-rule-url-type',
       }),
     ),
 });

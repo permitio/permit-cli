@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { options } from '#src/commands/init.js';
 import type { infer as zInfer } from 'zod';
 import { Box, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 
 import PolicyStepComponent from '#src/components/init/PolicyStepComponent.js';
 import DataSetupComponent from '#src/components/init/DataSetupComponent.js';
@@ -96,7 +96,6 @@ export default function InitWizardComponent({ options }: Props) {
           action={action}
           resource={resource}
           user={user}
-          apiKey={options.apiKey}
           onComplete={() => {
             setOverallStep('done');
           }}

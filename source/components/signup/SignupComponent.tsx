@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { FC } from 'react';
 import { ConfirmInput, TextInput } from '@inkjs/ui';
 import { Newline, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import randomName from '@scaleway/random-name';
 import { useOrganisationApi } from '#src/hooks/useOrganisationApi.js';
 import { cleanKey } from '#src/lib/env/copy/utils.js';

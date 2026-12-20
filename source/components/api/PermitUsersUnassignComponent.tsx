@@ -3,7 +3,7 @@ import { Box, Text } from 'ink';
 import type { infer as zInfer } from 'zod';
 import type { options } from '#src/commands/api/users/unassign.js';
 import { useAuth } from '#src/components/AuthProvider.js';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import { usersApi } from '#src/utils/permitApi.js';
 
 interface Props {

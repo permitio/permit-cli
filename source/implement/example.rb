@@ -1,7 +1,7 @@
 require 'webrick'
 require 'permit'
 
-permit = Permit.new("{{API_KEY}}", "http://localhost:7766")
+permit = Permit.new(ENV.fetch("PERMIT_API_KEY"), "http://localhost:7766")
 
 server = WEBrick::HTTPServer.new(Port: 4000)
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Box, Newline, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import { inspect } from 'util';
 import { Select, TextInput } from '@inkjs/ui';
 import Fuse from 'fuse.js';

@@ -31,24 +31,17 @@ describe('env create command', () => {
     render(<Create options={options} />);
 
     // Check AuthProvider was called with correct props
-    expect(AuthProvider.AuthProvider).toHaveBeenCalledWith(
-      expect.objectContaining({
-        permit_key: undefined,
-        scope: 'project',
-      }),
-      expect.anything(),
-    );
+    expect(vi.mocked(AuthProvider.AuthProvider).mock.calls[0]?.[0]).toMatchObject({
+      permit_key: undefined,
+      scope: 'project',
+    });
 
     // Check CreateEnvComponent was called with the right first argument
-    expect(CreateEnvComponent.default).toHaveBeenNthCalledWith(
-      1,
-      {
-        name: undefined,
-        envKey: undefined,
-        description: undefined,
-      },
-      expect.anything(),
-    );
+    expect(vi.mocked(CreateEnvComponent.default).mock.calls[0]?.[0]).toEqual({
+      name: undefined,
+      envKey: undefined,
+      description: undefined,
+    });
   });
 
   it('passes options correctly to CreateEnvComponent', () => {
@@ -62,23 +55,16 @@ describe('env create command', () => {
     render(<Create options={options} />);
 
     // Check AuthProvider was called with correct props
-    expect(AuthProvider.AuthProvider).toHaveBeenCalledWith(
-      expect.objectContaining({
-        permit_key: 'test-key',
-        scope: 'project',
-      }),
-      expect.anything(),
-    );
+    expect(vi.mocked(AuthProvider.AuthProvider).mock.calls[0]?.[0]).toMatchObject({
+      permit_key: 'test-key',
+      scope: 'project',
+    });
 
     // Check CreateEnvComponent was called with the right first argument
-    expect(CreateEnvComponent.default).toHaveBeenNthCalledWith(
-      1,
-      {
-        name: 'Test Environment',
-        envKey: 'test_env',
-        description: 'Test description',
-      },
-      expect.anything(),
-    );
+    expect(vi.mocked(CreateEnvComponent.default).mock.calls[0]?.[0]).toEqual({
+      name: 'Test Environment',
+      envKey: 'test_env',
+      description: 'Test description',
+    });
   });
 });

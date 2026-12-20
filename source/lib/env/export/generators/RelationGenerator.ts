@@ -1,10 +1,10 @@
-import type { Permit } from 'permitio';
+import type { ExportClient } from '#src/lib/env/export/client.js';
 import type { HCLGenerator, WarningCollector } from '#src/lib/env/export/types.js';
-import { createSafeId, fetchList } from '#src/lib/env/export/utils.js';
+import { createSafeId } from '#src/lib/env/export/utils.js';
 import Handlebars from 'handlebars';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import type { RelationRead, ResourceRead } from 'permitio/build/module/openapi/types/index.js';
+import type { components } from '#src/lib/api/v1.js';
 import he from 'he';
 
 // Helper function to unescape HTML entities using the he library
@@ -31,7 +31,7 @@ export class RelationGenerator implements HCLGenerator {
   private relationIdMap = new Map<string, string>();
 
   constructor(
-    private permit: Permit,
+    private permit: ExportClient,
     private warningCollector: WarningCollector,
   ) {
     const templatePath = join(import.meta.dirname, '../templates/relation.hcl');
@@ -46,7 +46,7 @@ export class RelationGenerator implements HCLGenerator {
   // Generate a relation ID based on the relationship semantics
   private generateRelationId(
     subjectResource: string,
-    relation: RelationRead,
+    relation: components['schemas']['RelationRead'],
     objectResource: string,
   ): string {
     const objectFirstRelations = ['owner', 'part'];
@@ -61,33 +61,20 @@ export class RelationGenerator implements HCLGenerator {
   private async getAllResourceRelations(): Promise<RelationData[]> {
     const relations: RelationData[] = [];
     const processedRelations = new Set<string>();
-    const resourcesMap = new Map<string, ResourceRead>();
 
     // Clear existing data
     this.relationIdMap.clear();
 
     try {
-      const resources = await fetchList(params => this.permit.api.resources.list(params), {});
-
-      // Build resource map for faster lookups
-      resources.forEach(resource => {
-        if (resource.key) {
-          resourcesMap.set(resource.key, resource);
-        }
-      });
+      const resources = await this.permit.api.resources.list();
 
       for (const resource of resources) {
         if (!resource.key) continue;
 
         try {
-          const resourceRelations = await fetchList(
-            params =>
-              this.permit.api.resourceRelations.list({
-                ...params,
-                resourceKey: resource.key,
-              }),
-            {},
-          );
+          const resourceRelations = await this.permit.api.resourceRelations.list({
+            resourceKey: resource.key,
+          });
 
           for (const relation of resourceRelations) {
             if (!relation.key || !relation.subject_resource || !relation.object_resource) {

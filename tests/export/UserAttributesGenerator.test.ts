@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserAttributesGenerator } from '#src/lib/env/export/generators/UserAttributesGenerator.js';
 import { createWarningCollector } from '#src/lib/env/export/utils.js';
-import type { Permit } from 'permitio';
+import type { ExportClient } from '#src/lib/env/export/client.js';
 
 describe('UserAttributesGenerator', () => {
   let generator: UserAttributesGenerator;
@@ -28,7 +28,7 @@ describe('UserAttributesGenerator', () => {
     };
 
     warningCollector = createWarningCollector();
-    generator = new UserAttributesGenerator(mockPermit as unknown as Permit, warningCollector);
+    generator = new UserAttributesGenerator(mockPermit as ExportClient, warningCollector);
   });
 
   it('generates valid HCL for user attributes', async () => {

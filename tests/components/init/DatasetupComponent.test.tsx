@@ -98,7 +98,7 @@ vi.mock('#src/components/init/GenerateUsersComponent.js', () => ({
 }));
 
 // Mock Spinner component
-vi.mock('ink-spinner', () => ({
+vi.mock('#src/components/Spinner.js', () => ({
   default: () => <Text>Spinner</Text>,
 }));
 

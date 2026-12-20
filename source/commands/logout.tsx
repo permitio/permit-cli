@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import { Text } from 'ink';
 import { cleanAuthToken } from '#src/lib/auth.js';
 

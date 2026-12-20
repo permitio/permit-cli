@@ -1,6 +1,6 @@
-import type { Permit } from 'permitio';
+import type { ExportClient } from '#src/lib/env/export/client.js';
 import type { HCLGenerator, WarningCollector } from '#src/lib/env/export/types.js';
-import { createSafeId, fetchList } from '#src/lib/env/export/utils.js';
+import { createSafeId } from '#src/lib/env/export/utils.js';
 import Handlebars from 'handlebars';
 import type { TemplateDelegate } from 'handlebars';
 import { readFileSync } from 'fs';
@@ -44,7 +44,7 @@ export class ResourceGenerator implements HCLGenerator {
   private template: TemplateDelegate<{ resources: ResourceData[] }>;
 
   constructor(
-    private permit: Permit,
+    private permit: ExportClient,
     private warningCollector: WarningCollector,
   ) {
     this.template = Handlebars.compile(
@@ -54,8 +54,7 @@ export class ResourceGenerator implements HCLGenerator {
 
   async generateHCL(): Promise<string> {
     try {
-      // Use the fetchList utility to get all resources with pagination
-      const resources = await fetchList(params => this.permit.api.resources.list(params), {});
+      const resources = await this.permit.api.resources.list();
 
       const validResources = resources
         .filter(resource => resource.key !== '__user')

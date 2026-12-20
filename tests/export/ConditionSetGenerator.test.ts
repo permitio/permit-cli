@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConditionSetGenerator } from '#src/lib/env/export/generators/ConditionSetGenerator.js';
 import { createWarningCollector } from '#src/lib/env/export/utils.js';
-import type { Permit } from 'permitio';
+import type { ExportClient } from '#src/lib/env/export/client.js';
 
 describe('ConditionSetGenerator', () => {
   let generator: ConditionSetGenerator;
@@ -37,7 +37,7 @@ describe('ConditionSetGenerator', () => {
       },
     };
     warningCollector = createWarningCollector();
-    generator = new ConditionSetGenerator(mockPermit as unknown as Permit, warningCollector);
+    generator = new ConditionSetGenerator(mockPermit as ExportClient, warningCollector);
   });
 
   it('generates valid HCL for condition sets', async () => {

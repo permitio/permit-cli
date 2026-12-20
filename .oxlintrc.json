@@ -221,7 +221,6 @@
         "source/components/pdp/PDPCheckUrlComponent.tsx",
         "source/components/pdp/PDPRunComponent.tsx",
         "source/components/pdp/PDPStatComponent.tsx",
-        "source/hooks/export/PermitSDK.ts",
         "source/hooks/useProjectAPI.ts",
         "tests/OPAPolicy.test.tsx",
         "tests/PDPCheck.test.tsx",

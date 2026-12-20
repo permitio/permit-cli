@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 
 import { saveAuthToken } from '#src/lib/auth.js';
 import EnvironmentSelection from '#src/components/EnvironmentSelection.js';
@@ -16,7 +16,7 @@ export default function SelectComponent() {
 
   useEffect(() => {
     if (error || (state === 'done' && environment)) {
-      process.exit(1);
+      process.exit(error ? 1 : 0);
     }
   }, [error, state, environment]);
 
@@ -36,6 +36,7 @@ export default function SelectComponent() {
       await saveAuthToken(secret);
     } catch (error_: unknown) {
       setError(error_ instanceof Error ? error_.message : String(error_));
+      return;
     }
     setEnvironment(selectedEnvironment.label);
     setState('done');
@@ -49,7 +50,7 @@ export default function SelectComponent() {
           Loading your environment
         </Text>
       )}
-      {authToken && state === 'selecting' && (
+      {!error && authToken && state === 'selecting' && (
         <EnvironmentSelection
           accessToken={authToken}
           onComplete={onEnvironmentSelectSuccess}

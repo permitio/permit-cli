@@ -58,7 +58,7 @@ export default function CopyComponent({
 
   useEffect(() => {
     if (error || state === 'done') {
-      process.exit(1);
+      process.exit(error ? 1 : 0);
     }
   }, [error, state]);
 

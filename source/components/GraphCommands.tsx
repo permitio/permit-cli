@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import { useAuth } from '#src/components/AuthProvider.js';
 import { useGraphDataApi } from '#src/hooks/useGraphDataApi.js';
 import { saveHTMLGraph } from '#src/components/HtmlGraphSaver.js';

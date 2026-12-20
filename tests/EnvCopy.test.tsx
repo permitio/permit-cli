@@ -1,12 +1,12 @@
+import { setImmediate } from 'node:timers/promises';
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Copy from '#src/commands/env/copy.js';
 import { useEnvironmentApi } from '#src/hooks/useEnvironmentApi.js';
 import EnvironmentSelection from '#src/components/EnvironmentSelection.js';
 import { TokenType, tokenType } from '#src/lib/auth.js';
 
-import delay from 'delay';
 import { useApiKeyApi } from '#src/hooks/useApiKeyApi';
 
 vi.mock('#src/lib/auth.js', () => ({
@@ -54,6 +54,7 @@ vi.mock('keytar', () => {
 });
 
 afterEach(() => {
+  cleanup();
   vi.restoreAllMocks();
 });
 
@@ -103,8 +104,8 @@ describe('Copy Component', () => {
       />,
     );
 
-    await delay(100); // Allow name input
-    expect(lastFrame()).toMatch(/Environment copied successfully/u);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Environment copied successfully'));
+    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(0));
   });
 
   it('should handle invalid API key gracefully', async () => {
@@ -121,10 +122,10 @@ describe('Copy Component', () => {
 
     const { lastFrame } = render(<Copy options={{ apiKey: 'invalid_api_key' }} />);
 
-    await delay(50); // Allow async operations to complete
-
-    expect(lastFrame()).toMatch(/Invalid API Key/u);
-    expect(process.exit).toHaveBeenCalledWith(1);
+    await vi.waitFor(() => {
+      expect(lastFrame()).toContain('Invalid API Key');
+      expect(process.exit).toHaveBeenCalledWith(1);
+    });
   });
 
   it('should handle successful environment copy flow using the wizard', async () => {
@@ -142,13 +143,8 @@ describe('Copy Component', () => {
 
     vi.mocked(tokenType).mockReturnValue(TokenType.APIToken);
 
-    vi.mocked(useEnvironmentApi).mockReturnValue({
-      copyEnvironment: vi.fn(() =>
-        Promise.resolve({
-          error: null,
-        }),
-      ),
-    });
+    const copyEnvironment = vi.fn().mockResolvedValue({ error: null });
+    vi.mocked(useEnvironmentApi).mockReturnValue({ copyEnvironment });
 
     vi.mocked(EnvironmentSelection).mockImplementation(({ onComplete }) => {
       React.useEffect(() => {
@@ -166,17 +162,26 @@ describe('Copy Component', () => {
       <Copy options={{ apiKey: 'valid_api_key', conflictStrategy: 'fail' }} />,
     );
 
-    await delay(50); // Allow environment selection
-
-    stdin.write('NewEnvName\n'); // Enter new environment name
-    await delay(50); // Allow name input
+    // Ink attaches the next input handler in a passive effect after drawing the prompt.
+    await vi.waitFor(() => expect(lastFrame()).toContain('Input the new Environment name'));
+    await setImmediate();
+    stdin.write('NewEnvName');
+    await vi.waitFor(() => expect(lastFrame()).toContain('NewEnvName'));
     stdin.write('\r');
-    await delay(50);
-    stdin.write('NewEnvDescription\n'); // Enter new environment description
-    await delay(50); // Allow description input
-    stdin.write('\r');
-    await delay(50); // Allow name input
 
-    expect(lastFrame()).toMatch(/Environment copied successfully/u);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Input the new Environment Description'));
+    await setImmediate();
+    stdin.write('NewEnvDescription');
+    await vi.waitFor(() => expect(lastFrame()).toContain('NewEnvDescription'));
+    stdin.write('\r');
+
+    await vi.waitFor(() => expect(lastFrame()).toContain('Environment copied successfully'));
+    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(0));
+    expect(copyEnvironment).toHaveBeenCalledExactlyOnceWith('proj1', 'env1', {
+      target_env: {
+        new: { key: 'NewEnvName', name: 'NewEnvName', description: 'NewEnvDescription' },
+      },
+      conflict_strategy: 'fail',
+    });
   });
 });

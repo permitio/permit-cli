@@ -98,7 +98,8 @@ describe('Member Component', () => {
     stdin.write(enter);
     await delay(100);
 
-    expect(lastFrame()).toMatch(/User Invited Successfully/u);
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/User Invited Successfully/u));
+    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(0));
   });
   it('should handle successful member invite flow with all flags passed', async () => {
     vi.mocked(useApiKeyApi).mockReturnValue({
@@ -149,7 +150,8 @@ describe('Member Component', () => {
 
     await delay(100);
 
-    expect(lastFrame()).toMatch(/User Invited Successfully/u);
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/User Invited Successfully/u));
+    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(0));
   });
 
   it('should handle invalid API key gracefully', async () => {

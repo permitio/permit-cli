@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import SelectInput from 'ink-select-input';
 import { Box, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import PDPRunComponent from '#src/components/pdp/PDPRunComponent.js';
 
 interface Props {

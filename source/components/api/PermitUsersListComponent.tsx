@@ -4,7 +4,7 @@ import type { infer as zInfer } from 'zod';
 import type { options } from '#src/commands/api/users/list.js';
 import { useAuth } from '#src/components/AuthProvider.js';
 import TableComponent from '#src/components/ui/Table.js';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import { usersApi } from '#src/utils/permitApi.js';
 import type { UserData } from '#src/utils/permitApi.js';
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import { useEnvironmentApi } from '#src/hooks/useEnvironmentApi.js';
 import SelectInput from 'ink-select-input';
 import useExecCommand from '#src/hooks/useExecCommand.js';

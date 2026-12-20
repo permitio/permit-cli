@@ -25,26 +25,15 @@ export const getMockPermit = () => ({
   api: {
     resources: {
       list: vi.fn().mockResolvedValue(mockResources),
+      get: vi.fn(),
     },
     roles: {
       list: vi.fn().mockResolvedValue(mockRoles),
     },
-    resourceAttributes: {
-      list: vi.fn().mockImplementation(({ resourceKey }) => {
-        if (resourceKey === '__user') {
-          return Promise.resolve(mockUserAttributes);
-        }
-        return Promise.resolve([]);
-      }),
-    },
-
-    users: {
-      list: vi.fn().mockResolvedValue([]),
-    },
+    resourceRoles: { list: vi.fn().mockResolvedValue([]) },
+    resourceRelations: { list: vi.fn().mockResolvedValue([]) },
+    conditionSetRules: { list: vi.fn().mockResolvedValue([]) },
     conditionSets: {
-      list: vi.fn().mockResolvedValue([]),
-    },
-    relationshipTuples: {
       list: vi.fn().mockResolvedValue([]),
     },
   },

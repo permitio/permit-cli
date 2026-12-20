@@ -63,7 +63,6 @@ export const options = zod.object({
     .describe(
       option({
         description: 'Create individual column resources (default: false)',
-        alias: 'cols',
       }),
     ),
 });

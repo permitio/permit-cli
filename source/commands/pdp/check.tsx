@@ -20,7 +20,6 @@ export const options = zod.object({
     .describe(
       option({
         description: 'User attributes in format key1:value1,key2:value2 (Optional)',
-        alias: 'ua',
       }),
     ),
   resource: zod
@@ -38,7 +37,6 @@ export const options = zod.object({
     .describe(
       option({
         description: 'Resource attributes in format key1:value1,key2:value2 (Optional)',
-        alias: 'ra',
       }),
     ),
   action: zod

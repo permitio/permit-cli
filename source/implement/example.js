@@ -6,7 +6,7 @@ const port = 4000;
 
 const permit = new Permit({
 	pdp: 'http://localhost:7766',
-	token: '{{API_KEY}}',
+	token: process.env.PERMIT_API_KEY,
 });
 
 app.get('/', async (req, res) => {

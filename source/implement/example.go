@@ -3,6 +3,7 @@ package main
 import (
     "fmt"
     "net/http"
+    "os"
 
     "github.com/permitio/permit-golang/pkg/config"
     "github.com/permitio/permit-golang/pkg/enforcement"
@@ -18,7 +19,7 @@ func main() {
 
 permitClient := permit.NewPermit(
 config.NewConfigBuilder(
-"{{API_KEY}}").
+os.Getenv("PERMIT_API_KEY")).
 WithPdpUrl("http://localhost:7766").
 Build(),
 )

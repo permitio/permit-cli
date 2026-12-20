@@ -18,7 +18,6 @@ export const options = object({
     .describe(
       option({
         description: 'Unique id by which Permit.io identify the user for permission checks.',
-        alias: 'userId',
       }),
     )
     .optional(),

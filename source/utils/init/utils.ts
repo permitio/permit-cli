@@ -15,7 +15,6 @@ function getFileContent(fileName: string) {
 
 export function formatExample(
   fileName: string,
-  apiKey: string,
   action: string,
   resource: string,
   user?:
@@ -35,7 +34,6 @@ export function formatExample(
 
   // Define the context with all variables
   const context = {
-    API_KEY: apiKey,
     ACTIONS: action,
     RESOURCES: resource,
     USER_ID: user?.userId || 'user123',

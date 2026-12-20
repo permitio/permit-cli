@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Newline, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import { inspect } from 'util';
 import { parseAttributes } from '#src/utils/attributes.js';
 import type { PDPCheckProps } from '#src/commands/pdp/check.js';

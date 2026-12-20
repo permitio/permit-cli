@@ -51,7 +51,6 @@ export const options = zod.object({
       option({
         description:
           'User attributes in format key1:value1,key2:value2 (Optional, can be specified multiple times)',
-        alias: 'ua',
       }),
     ),
   'pdp-url': zod

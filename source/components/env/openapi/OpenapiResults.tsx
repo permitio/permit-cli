@@ -1,6 +1,6 @@
 import React from 'react';
 import { Box, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 
 interface OpenapiResultsProps {
   status: 'loading' | 'error' | 'success';

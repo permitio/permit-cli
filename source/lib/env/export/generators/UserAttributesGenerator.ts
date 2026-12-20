@@ -1,4 +1,4 @@
-import type { Permit } from 'permitio';
+import type { ExportClient } from '#src/lib/env/export/client.js';
 import type { HCLGenerator, WarningCollector } from '#src/lib/env/export/types.js';
 import Handlebars from 'handlebars';
 import type { TemplateDelegate } from 'handlebars';
@@ -20,7 +20,7 @@ export class UserAttributesGenerator implements HCLGenerator {
   private template: TemplateDelegate<{ attributes: UserAttributeData[] }>;
 
   constructor(
-    private permit: Permit,
+    private permit: ExportClient,
     private warningCollector: WarningCollector,
   ) {
     // Register a simple helper that creates extremely safe descriptions for HCL

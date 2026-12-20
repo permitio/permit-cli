@@ -3,7 +3,7 @@
     "target": "ES2023",
     "module": "NodeNext",
     "paths": { "#src/*": ["./source/*"] },
-    "jsx": "react",
+    "jsx": "react-jsx",
     "types": ["node"],
     "rootDir": "source",
     "outDir": "dist",

@@ -30,23 +30,16 @@ describe('env delete command', () => {
     render(<Delete options={options} />);
 
     // Check AuthProvider was called with correct props
-    expect(AuthProvider.AuthProvider).toHaveBeenCalledWith(
-      expect.objectContaining({
-        permit_key: undefined,
-        scope: 'project',
-      }),
-      expect.anything(),
-    );
+    expect(vi.mocked(AuthProvider.AuthProvider).mock.calls[0]?.[0]).toMatchObject({
+      permit_key: undefined,
+      scope: 'project',
+    });
 
     // Check DeleteComponent was called with correct props
-    expect(DeleteComponent.default).toHaveBeenNthCalledWith(
-      1,
-      {
-        environmentId: undefined,
-        force: false,
-      },
-      expect.anything(),
-    );
+    expect(vi.mocked(DeleteComponent.default).mock.calls[0]?.[0]).toEqual({
+      environmentId: undefined,
+      force: false,
+    });
   });
 
   it('passes options correctly to DeleteComponent', () => {
@@ -59,22 +52,15 @@ describe('env delete command', () => {
     render(<Delete options={options} />);
 
     // Check AuthProvider was called with correct props
-    expect(AuthProvider.AuthProvider).toHaveBeenCalledWith(
-      expect.objectContaining({
-        permit_key: 'test-key',
-        scope: 'project',
-      }),
-      expect.anything(),
-    );
+    expect(vi.mocked(AuthProvider.AuthProvider).mock.calls[0]?.[0]).toMatchObject({
+      permit_key: 'test-key',
+      scope: 'project',
+    });
 
     // Check DeleteComponent was called with correct props
-    expect(DeleteComponent.default).toHaveBeenNthCalledWith(
-      1,
-      {
-        environmentId: 'env456',
-        force: true,
-      },
-      expect.anything(),
-    );
+    expect(vi.mocked(DeleteComponent.default).mock.calls[0]?.[0]).toEqual({
+      environmentId: 'env456',
+      force: true,
+    });
   });
 });

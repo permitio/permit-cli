@@ -1,8 +1,7 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import { Text } from 'ink';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import delay from 'delay';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useListProxy } from '#src/hooks/useListProxy.js';
 
@@ -22,7 +21,7 @@ vi.mock('#src/hooks/useClient.js', () => ({
 
 // ——— test helper ———
 function createTestComponent() {
-  let hookValues: any = {};
+  let hookValues: ReturnType<typeof useListProxy>;
   const Test = () => {
     hookValues = useListProxy();
     return React.createElement(Text, null, '');
@@ -34,6 +33,8 @@ function createTestComponent() {
 }
 
 describe('useListProxy', () => {
+  afterEach(cleanup);
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockGet.mockReset();
@@ -69,10 +70,9 @@ describe('useListProxy', () => {
     render(React.createElement(TestComponent, null));
 
     await getHook().listProxies();
-    await delay(20);
+    await vi.waitFor(() => expect(getHook().status).toBe('done'));
 
     const hook = getHook();
-    expect(hook.status).toBe('done');
     expect(hook.errorMessage).toBeNull();
     expect(hook.totalCount).toBe(1);
     expect(hook.proxies).toEqual([
@@ -106,9 +106,7 @@ describe('useListProxy', () => {
     render(React.createElement(TestComponent, null));
 
     await getHook().listProxies();
-    await delay(20);
-
-    expect(getHook().status).toBe('error');
+    await vi.waitFor(() => expect(getHook().status).toBe('error'));
     expect(getHook().errorMessage).toBe('API bad');
   });
 
@@ -123,9 +121,7 @@ describe('useListProxy', () => {
     render(React.createElement(TestComponent, null));
 
     await getHook().listProxies();
-    await delay(20);
-
-    expect(getHook().status).toBe('error');
+    await vi.waitFor(() => expect(getHook().status).toBe('error'));
     expect(getHook().errorMessage).toBe('Unexpected API status code: 500');
   });
 
@@ -138,9 +134,7 @@ describe('useListProxy', () => {
     render(React.createElement(TestComponent, null));
 
     await getHook().listProxies();
-    await delay(20);
-
-    expect(getHook().status).toBe('error');
+    await vi.waitFor(() => expect(getHook().status).toBe('error'));
     expect(getHook().errorMessage).toBe('Network fail');
   });
 
@@ -153,10 +147,11 @@ describe('useListProxy', () => {
     const { TestComponent, getHook } = createTestComponent();
     render(React.createElement(TestComponent, null));
 
-    // Bump to page 2
-    getHook().setPage(2);
+    const firstPage = getHook();
+    firstPage.setPage(2);
+    await vi.waitFor(() => expect(getHook()).not.toBe(firstPage));
     await getHook().listProxies();
-    await delay(20);
+    await vi.waitFor(() => expect(getHook().status).toBe('done'));
 
     expect(mockGet).toHaveBeenCalledWith(
       '/v2/facts/{proj_id}/{env_id}/proxy_configs',

@@ -103,6 +103,7 @@ Below is a categorized overview of all available Permit CLI commands:
 
 - [E2E Tests](#execute-e2e-tests)
   - [`permit test generate e2e`](#permit-test-generate-e2e) – Generate end-to-end policy test configurations and (optionally) test data.
+  - [`permit test generate code-sample`](#permit-test-generate-code-sample) – Generate a test file.
 
 ### [API-First Authorization](#api-first-authorization-1)
 
@@ -848,6 +849,9 @@ Define resources, generate test users, and assign roles through a simple step-by
 
 Initialize the Permit policy wizard, which takes you through all the steps from configuring a policy to enforcing it in the application.
 
+The generated application example reads `PERMIT_API_KEY` at runtime. Supply the key in the
+application environment to keep it out of your terminal output and source code.
+
 **Arguments (Optional):**
 
 - `--api-key <string>`: Use an environment API Key to create and store the policy.
@@ -1210,6 +1214,18 @@ Generate and apply tests for the RBAC model with default settings. Runs end‑to
 ```bash
   $ permit test generate e2e --models=RBAC
 ```
+
+#### `permit test generate code-sample`
+
+Generate a Jest, Vitest or pytest test from a policy snapshot. Generation works offline.
+Set `PERMIT_API_KEY` in the test environment before running the generated test.
+
+```bash
+permit test generate code-sample --framework vitest --config-path logb.json --path policy.test.js
+```
+
+Choose `jest`, `vitest` or `pytest` with `--framework`. The default snapshot is `authz-test.json`.
+Use `--pdp-url` to change the default of `http://localhost:7766`. Omit `--path` to print the sample.
 
 ## API-First Authorization
 

@@ -69,15 +69,12 @@ describe('CreateSimpleWizard', () => {
   it('initially renders the ResourceInput component', () => {
     render(<CreateSimpleWizard />);
 
-    expect(ResourceInput).toHaveBeenCalledWith(
-      expect.objectContaining({
-        onComplete: expect.any(Function),
-      }),
-      expect.anything(),
-    );
+    expect(vi.mocked(ResourceInput).mock.calls[0]?.[0]).toMatchObject({
+      onComplete: expect.any(Function),
+    });
   });
 
-  it('transitions from resources to actions step when resources are completed', () => {
+  it('transitions from resources to actions step when resources are completed', async () => {
     render(<CreateSimpleWizard />);
 
     // Extract the onComplete handler from ResourceInput
@@ -86,50 +83,49 @@ describe('CreateSimpleWizard', () => {
     // Call onComplete with sample resources
     const sampleResources = [{ key: 'resource1', name: 'Resource 1', actions: {} }];
     onCompleteResources(sampleResources);
+    await vi.waitFor(() => expect(ActionInput).toHaveBeenCalled());
 
     // Verify ActionInput is now rendered
-    expect(ActionInput).toHaveBeenCalledWith(
-      expect.objectContaining({
-        onComplete: expect.any(Function),
-        availableResources: ['resource1'],
-      }),
-      expect.anything(),
-    );
+    expect(vi.mocked(ActionInput).mock.calls[0]?.[0]).toMatchObject({
+      onComplete: expect.any(Function),
+      availableResources: ['resource1'],
+    });
   });
 
-  it('transitions from actions to roles step when actions are completed', () => {
+  it('transitions from actions to roles step when actions are completed', async () => {
     render(<CreateSimpleWizard />);
 
     // First complete the resources step
     const onCompleteResources = vi.mocked(ResourceInput).mock.calls[0][0].onComplete;
     const sampleResources = [{ key: 'resource1', name: 'Resource 1', actions: {} }];
     onCompleteResources(sampleResources);
+    await vi.waitFor(() => expect(ActionInput).toHaveBeenCalled());
 
     // Now complete the actions step
     const onCompleteActions = vi.mocked(ActionInput).mock.calls[0][0].onComplete;
     const sampleActions = { read: { name: 'Read' } };
     onCompleteActions(sampleActions);
+    await vi.waitFor(() => expect(RoleInput).toHaveBeenCalled());
 
     // Verify RoleInput is now rendered
-    expect(RoleInput).toHaveBeenCalledWith(
-      expect.objectContaining({
-        availableActions: ['read'],
-        availableResources: ['resource1'],
-        onComplete: expect.any(Function),
-      }),
-      expect.anything(),
-    );
+    expect(vi.mocked(RoleInput).mock.calls[0]?.[0]).toMatchObject({
+      availableActions: ['read'],
+      availableResources: ['resource1'],
+      onComplete: expect.any(Function),
+    });
   });
 
-  it('displays processing message when submitting role data', () => {
+  it('displays processing message when submitting role data', async () => {
     const { lastFrame } = render(<CreateSimpleWizard />);
 
     // Go through the workflow to roles
     const onCompleteResources = vi.mocked(ResourceInput).mock.calls[0][0].onComplete;
     onCompleteResources([{ key: 'resource1', name: 'Resource 1', actions: {} }]);
+    await vi.waitFor(() => expect(ActionInput).toHaveBeenCalled());
 
     const onCompleteActions = vi.mocked(ActionInput).mock.calls[0][0].onComplete;
     onCompleteActions({ read: { name: 'Read' } });
+    await vi.waitFor(() => expect(RoleInput).toHaveBeenCalled());
 
     // Setup a promise that won't resolve immediately
     mockCreateBulkResources.mockReturnValue(new Promise(() => {}));
@@ -140,7 +136,7 @@ describe('CreateSimpleWizard', () => {
     onCompleteRoles([{ name: 'admin', key: 'admin' }]);
 
     // Check for processing message
-    expect(lastFrame()).toContain('Processing your request...');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Processing your request...'));
   });
 
   it('handles API errors during role submission', async () => {
@@ -149,9 +145,11 @@ describe('CreateSimpleWizard', () => {
     // Go through the workflow to roles
     const onCompleteResources = vi.mocked(ResourceInput).mock.calls[0][0].onComplete;
     onCompleteResources([{ key: 'resource1', actions: {}, name: 'Resource 1' }]);
+    await vi.waitFor(() => expect(ActionInput).toHaveBeenCalled());
 
     const onCompleteActions = vi.mocked(ActionInput).mock.calls[0][0].onComplete;
     onCompleteActions({ read: { name: 'Read' } });
+    await vi.waitFor(() => expect(RoleInput).toHaveBeenCalled());
 
     // Setup API to throw an error
     const apiError = new Error('API failure');
@@ -162,7 +160,9 @@ describe('CreateSimpleWizard', () => {
     await onCompleteRoles([{ name: 'admin', key: 'admin' }]);
 
     // Check for error message
-    expect(lastFrame()).toContain('[Error] Failed to create policy: API failure');
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('[Error] Failed to create policy: API failure'),
+    );
     expect(mockExit).toHaveBeenCalledWith(1);
   });
 
@@ -172,9 +172,11 @@ describe('CreateSimpleWizard', () => {
     // Go through the workflow to roles
     const onCompleteResources = vi.mocked(ResourceInput).mock.calls[0][0].onComplete;
     onCompleteResources([{ key: 'resource1', name: 'Resource 1', actions: {} }]);
+    await vi.waitFor(() => expect(ActionInput).toHaveBeenCalled());
 
     const onCompleteActions = vi.mocked(ActionInput).mock.calls[0][0].onComplete;
     onCompleteActions({ read: { name: 'Read' } });
+    await vi.waitFor(() => expect(RoleInput).toHaveBeenCalled());
 
     // Setup APIs to succeed
     mockCreateBulkResources.mockResolvedValueOnce({});
@@ -185,7 +187,9 @@ describe('CreateSimpleWizard', () => {
     await onCompleteRoles([{ name: 'admin', key: 'admin' }]);
 
     // Check for success message
-    expect(lastFrame()).toContain('[Success] Policy table created successfully');
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('[Success] Policy table created successfully'),
+    );
     expect(mockExit).toHaveBeenCalledWith(0);
 
     // Verify API calls were made with correct data

@@ -18,8 +18,7 @@ vi.mock('#src/hooks/useEnvironmentApi', () => ({
   useEnvironmentApi: vi.fn(),
 }));
 
-// Mock ink-spinner
-vi.mock('ink-spinner', () => ({
+vi.mock('#src/components/Spinner.js', () => ({
   default: () => 'Loading...',
 }));
 

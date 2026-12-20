@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Box, Text } from 'ink';
 import SelectInput from 'ink-select-input';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import TextInput from 'ink-text-input';
 
 import APISyncUserComponent from '#src/components/api/sync/APISyncUserComponent.js';

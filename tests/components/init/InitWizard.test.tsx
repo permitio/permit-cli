@@ -70,7 +70,7 @@ vi.mock('#src/components/init/ImplementComponent.js', () => ({
 }));
 
 // Mock ink-spinner
-vi.mock('ink-spinner', () => ({
+vi.mock('#src/components/Spinner.js', () => ({
   default: () => <Text>Spinner</Text>,
 }));
 
@@ -100,48 +100,48 @@ describe('InitWizardComponent', () => {
   });
 
   describe('Step Transitions', () => {
-    it('should transition through all steps correctly', () => {
+    it('should transition through all steps correctly', async () => {
       const { lastFrame } = render(<InitWizardComponent options={mockOptions} />);
 
       // Initial state
-      expect(lastFrame()).toContain('PolicyStepComponent');
+      await vi.waitFor(() => expect(lastFrame()).toContain('PolicyStepComponent'));
 
       // Policy -> DataSetup
       callbacks.policy.onComplete('read', 'document');
-      expect(lastFrame()).toContain('DataSetupComponent');
+      await vi.waitFor(() => expect(lastFrame()).toContain('DataSetupComponent'));
 
       // DataSetup -> Enforce
       callbacks.dataSetup.onComplete(mockUser);
-      expect(lastFrame()).toContain('EnforceComponent');
+      await vi.waitFor(() => expect(lastFrame()).toContain('EnforceComponent'));
 
       // Enforce -> Implement
       callbacks.enforce.onComplete();
-      expect(lastFrame()).toContain('ImplementComponent');
+      await vi.waitFor(() => expect(lastFrame()).toContain('ImplementComponent'));
 
       // Implement -> Done
       callbacks.implement.onComplete();
-      expect(lastFrame()).toContain('Setup Completed!');
+      await vi.waitFor(() => expect(lastFrame()).toContain('Setup Completed!'));
     });
   });
 
   describe('Data Flow', () => {
-    it('should pass data correctly between steps', () => {
+    it('should pass data correctly between steps', async () => {
       render(<InitWizardComponent options={mockOptions} />);
 
       // Complete policy step
       callbacks.policy.onComplete('read', 'document');
-      expect(callbacks.dataSetup.apiKey).toBe('test-api-key');
+      await vi.waitFor(() => expect(callbacks.dataSetup.apiKey).toBe('test-api-key'));
 
       // Complete data setup
       callbacks.dataSetup.onComplete(mockUser);
-
+      await vi.waitFor(() => expect(callbacks.enforce.onComplete).toBeTypeOf('function'));
       callbacks.enforce.onComplete();
 
       // Verify implement step received correct data
-      expect(callbacks.implement.action).toBe('read');
+      await vi.waitFor(() => expect(callbacks.implement.action).toBe('read'));
       expect(callbacks.implement.resource).toBe('document');
       expect(callbacks.implement.user).toEqual(mockUser);
-      expect(callbacks.implement.apiKey).toBe('test-api-key');
+      expect(callbacks.implement.apiKey).toBeUndefined();
     });
   });
 });

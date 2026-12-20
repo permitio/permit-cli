@@ -1,6 +1,6 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CloneComponent from '#src/components/gitops/CloneComponent';
 import { useAuth } from '#src/components/AuthProvider';
 import useGitOpsCloneApi from '#src/hooks/useGitopsCloneApi';
@@ -12,7 +12,7 @@ import { Text } from 'ink';
 let mockSelectHandler: ((value: { value: string }) => void) | null = null;
 
 // Mock all dependencies
-vi.mock('ink-spinner', () => ({
+vi.mock('#src/components/Spinner.js', () => ({
   default: () => <Text>Spinner</Text>,
 }));
 
@@ -45,6 +45,8 @@ const exitMock = vi
   .mockImplementation((_code?: number) => undefined as never);
 
 describe('CloneComponent', () => {
+  afterEach(cleanup);
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockSelectHandler = null;
@@ -86,14 +88,13 @@ describe('CloneComponent', () => {
 
     const { lastFrame } = render(<CloneComponent />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    expect(lastFrame()).toContain(
-      'No active Git repository found for the project. Run `permit gitops create github` to setup GitOps on',
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain(
+        'No active Git repository found for the project. Run `permit gitops create github` to setup GitOps on',
+      ),
     );
-    expect(lastFrame()).toContain(' your project.');
-    expect(exitMock).toHaveBeenCalledWith(1);
+    await vi.waitFor(() => expect(lastFrame()).toContain(' your project.'));
+    await vi.waitFor(() => expect(exitMock).toHaveBeenCalledWith(1));
   });
 
   it('handles API error', async () => {
@@ -103,49 +104,31 @@ describe('CloneComponent', () => {
 
     const { lastFrame } = render(<CloneComponent />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    expect(lastFrame()).toContain('API Error');
-    expect(exitMock).toHaveBeenCalledWith(1);
+    await vi.waitFor(() => expect(lastFrame()).toContain('API Error'));
+    await vi.waitFor(() => expect(exitMock).toHaveBeenCalledWith(1));
   });
 
   it('shows environment selection in normal mode', async () => {
     const { lastFrame } = render(<CloneComponent />);
 
-    // Wait for initial render and API calls
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
     // Check that we're showing the selection UI
-    expect(lastFrame()).toContain('Select:');
-    expect(lastFrame()).toContain('Test Env 1');
-    expect(lastFrame()).toContain('Test Env 2');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Select:'));
+    await vi.waitFor(() => expect(lastFrame()).toContain('Test Env 1'));
+    await vi.waitFor(() => expect(lastFrame()).toContain('Test Env 2'));
   });
 
   it('handles environment selection and clones successfully', async () => {
     const { lastFrame } = render(<CloneComponent />);
 
-    // Wait for initial render and API calls
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
     // Verify we're in selection state
-    expect(lastFrame()).toContain('Select:');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Select:'));
 
     // Manually trigger selection
-    expect(mockSelectHandler).toBeTruthy();
+    await vi.waitFor(() => expect(lastFrame()).toContain('Test Env 1'));
     mockSelectHandler!({ value: 'env1' });
 
-    // Wait for clone operation
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
-    expect(lastFrame()).toContain('Successfully cloned the repository');
-    expect(exitMock).toHaveBeenCalledWith(0);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Successfully cloned the repository'));
+    await vi.waitFor(() => expect(exitMock).toHaveBeenCalledWith(0));
   });
 
   it('handles clone error', async () => {
@@ -156,43 +139,29 @@ describe('CloneComponent', () => {
 
     const { lastFrame } = render(<CloneComponent />);
 
-    // Wait for initial render
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
     // Trigger selection to start clone
-    expect(mockSelectHandler).toBeTruthy();
+    await vi.waitFor(() => expect(lastFrame()).toContain('Test Env 1'));
     mockSelectHandler!({ value: 'env1' });
 
-    // Wait for error state
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
-    expect(lastFrame()).toContain('Clone failed');
-    expect(exitMock).toHaveBeenCalledWith(1);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Clone failed'));
+    await vi.waitFor(() => expect(exitMock).toHaveBeenCalledWith(1));
   });
 
   it('handles project mode with dryRun', async () => {
     const { lastFrame } = render(<CloneComponent project dryRun />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    expect(lastFrame()).toContain('Command to execute');
-    expect(lastFrame()).toContain('git clone https://github.com/test/repo.git');
-    expect(exitMock).toHaveBeenCalledWith(0);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Command to execute'));
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('git clone https://github.com/test/repo.git'),
+    );
+    await vi.waitFor(() => expect(exitMock).toHaveBeenCalledWith(0));
   });
 
   it('handles project mode without dryRun', async () => {
     const { lastFrame } = render(<CloneComponent project />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    expect(lastFrame()).toContain('Successfully cloned the repository');
-    expect(exitMock).toHaveBeenCalledWith(0);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Successfully cloned the repository'));
+    await vi.waitFor(() => expect(exitMock).toHaveBeenCalledWith(0));
   });
 
   it('handles environment fetch error', async () => {
@@ -205,11 +174,8 @@ describe('CloneComponent', () => {
 
     const { lastFrame } = render(<CloneComponent />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    expect(lastFrame()).toContain('Failed To fetch Environments');
-    expect(exitMock).toHaveBeenCalledWith(1);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Failed To fetch Environments'));
+    await vi.waitFor(() => expect(exitMock).toHaveBeenCalledWith(1));
   });
 
   it('handles empty environments list', async () => {
@@ -222,11 +188,8 @@ describe('CloneComponent', () => {
 
     const { lastFrame } = render(<CloneComponent />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    expect(lastFrame()).toContain('No Environments found in this project');
-    expect(exitMock).toHaveBeenCalledWith(1);
+    await vi.waitFor(() => expect(lastFrame()).toContain('No Environments found in this project'));
+    await vi.waitFor(() => expect(exitMock).toHaveBeenCalledWith(1));
   });
 
   it('uses provided apiKey', async () => {
@@ -235,10 +198,7 @@ describe('CloneComponent', () => {
 
     render(<CloneComponent apiKey="test-api-key" />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    expect(fetchActivePolicyRepo).toHaveBeenCalledWith();
+    await vi.waitFor(() => expect(fetchActivePolicyRepo).toHaveBeenCalledWith());
   });
 
   it('shows cloning state during clone operation', async () => {
@@ -255,29 +215,17 @@ describe('CloneComponent', () => {
 
     const { lastFrame } = render(<CloneComponent />);
 
-    // Wait for initial render
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
     // Trigger selection
-    expect(mockSelectHandler).toBeTruthy();
+    await vi.waitFor(() => expect(lastFrame()).toContain('Test Env 1'));
     mockSelectHandler!({ value: 'env1' });
 
-    // Should show cloning state
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    expect(lastFrame()).toContain('Cloning the Environment');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Cloning the Environment'));
 
     // Complete the clone operation
     resolveExec!({ stdout: 'Clone successful', stderr: '' });
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
 
-    expect(lastFrame()).toContain('Successfully cloned the repository');
-    expect(exitMock).toHaveBeenCalledWith(0);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Successfully cloned the repository'));
+    await vi.waitFor(() => expect(exitMock).toHaveBeenCalledWith(0));
   });
 
   it('handles project mode clone error', async () => {
@@ -288,11 +236,8 @@ describe('CloneComponent', () => {
 
     const { lastFrame } = render(<CloneComponent project />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    expect(lastFrame()).toContain('Project clone failed');
-    expect(exitMock).toHaveBeenCalledWith(1);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Project clone failed'));
+    await vi.waitFor(() => expect(exitMock).toHaveBeenCalledWith(1));
   });
 
   it('handles non-Error objects in catch blocks', async () => {
@@ -302,10 +247,7 @@ describe('CloneComponent', () => {
 
     const { lastFrame } = render(<CloneComponent />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    expect(lastFrame()).toContain('String error');
-    expect(exitMock).toHaveBeenCalledWith(1);
+    await vi.waitFor(() => expect(lastFrame()).toContain('String error'));
+    await vi.waitFor(() => expect(exitMock).toHaveBeenCalledWith(1));
   });
 });

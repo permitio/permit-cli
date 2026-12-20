@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Permit } from 'permitio';
 import { ResourceGenerator } from '#src/lib/env/export/generators/ResourceGenerator';
 import { RoleGenerator } from '#src/lib/env/export/generators/RoleGenerator';
 import { UserAttributesGenerator } from '#src/lib/env/export/generators/UserAttributesGenerator';
@@ -7,11 +6,11 @@ import { getMockPermit, mockResources, mockUserAttributes } from '#tests/export/
 import { createWarningCollector } from '#src/lib/env/export/utils';
 
 describe('Generators', () => {
-  let permit: Permit;
+  let permit: ReturnType<typeof getMockPermit>;
   let warningCollector: ReturnType<typeof createWarningCollector>;
 
   beforeEach(() => {
-    permit = getMockPermit() as any;
+    permit = getMockPermit();
     warningCollector = createWarningCollector();
   });
 
@@ -44,6 +43,7 @@ describe('Generators', () => {
         api: {
           ...permit.api,
           resources: {
+            ...permit.api.resources,
             list: vi.fn().mockResolvedValue(mockResourcesWithRoles),
           },
           roles: {
@@ -58,7 +58,7 @@ describe('Generators', () => {
         },
       };
 
-      const generator = new RoleGenerator(mockPermitWithRoles as any, warningCollector);
+      const generator = new RoleGenerator(mockPermitWithRoles, warningCollector);
       const hcl = await generator.generateHCL();
 
       expect(hcl).toContain('resource "permitio_role"');
@@ -70,11 +70,7 @@ describe('Generators', () => {
 
   describe('UserAttributesGenerator', () => {
     it('generates valid HCL for user attributes', async () => {
-      // Ensure that permit.api.resources exists and define its "get" method.
-      if (!permit.api.resources) {
-        permit.api.resources = {};
-      }
-      permit.api.resources.get = vi.fn().mockResolvedValue({
+      permit.api.resources.get.mockResolvedValue({
         attributes: {
           [mockUserAttributes[0].key]: mockUserAttributes[0],
         },

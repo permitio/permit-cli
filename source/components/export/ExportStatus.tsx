@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import type { ExportState } from '#src/lib/env/export/types.js';
 
 interface ExportStatusProps {

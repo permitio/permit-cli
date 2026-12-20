@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import { Box, Static, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import { useAuth } from '#src/components/AuthProvider.js';
 import { useListProxy } from '#src/hooks/useListProxy.js';
 import type { infer as zInfer } from 'zod';

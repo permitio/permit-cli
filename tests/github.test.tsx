@@ -1,11 +1,12 @@
+import { setImmediate } from 'node:timers/promises';
+import { stripVTControlCharacters } from 'node:util';
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import RepositoryKey from '#src/components/gitops/RepositoryKey.js';
 import SSHKey from '#src/components/gitops/SSHKey.js';
 import BranchName from '#src/components/gitops/BranchName.js';
 import GitHub from '#src/commands/gitops/create/github.js';
-import delay from 'delay';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useProjectAPI } from '#src/hooks/useProjectAPI.js';
 import { usePolicyGitReposApi } from '#src/hooks/usePolicyGitReposApi.js';
 
@@ -91,6 +92,21 @@ const enter = '\r';
 
 const arrowDown = '\u001B[B';
 
+afterEach(cleanup);
+
+async function submitInput(
+  stdin: ReturnType<typeof render>['stdin'],
+  lastFrame: ReturnType<typeof render>['lastFrame'],
+  value: string,
+) {
+  await setImmediate();
+  if (value) {
+    stdin.write(value);
+    await vi.waitFor(() => expect(lastFrame()).toContain(value));
+  }
+  stdin.write(enter);
+}
+
 describe('RepositoryKey  Component', () => {
   it('should call onRepoKeySubmit with the correct value', async () => {
     vi.mocked(usePolicyGitReposApi).mockReturnValue({
@@ -129,17 +145,10 @@ describe('RepositoryKey  Component', () => {
         onError={onError}
       />,
     );
-    await delay(100);
-    const frameString = lastFrame()?.toString() ?? '';
-    expect(frameString).toMatch(/Enter Your RepositoryKey :/u);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Enter Your RepositoryKey :'));
     const repoKey = 'repo3';
-    await delay(50);
-    stdin.write(repoKey);
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    //
-    expect(onRepoKeySubmit).toHaveBeenCalledOnce();
+    await submitInput(stdin, lastFrame, repoKey);
+    await vi.waitFor(() => expect(onRepoKeySubmit).toHaveBeenCalledOnce());
   });
   it('should call onError', async () => {
     vi.mocked(usePolicyGitReposApi).mockReturnValue({
@@ -176,16 +185,10 @@ describe('RepositoryKey  Component', () => {
         onError={onError}
       />,
     );
-    await delay(100);
-    const frameString = lastFrame()?.toString() ?? '';
-    expect(frameString).toMatch(/Enter Your RepositoryKey :/u);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Enter Your RepositoryKey :'));
     const repoKey = '';
-    await delay(50);
-    stdin.write(repoKey);
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(onError).toHaveBeenCalledOnce();
+    await submitInput(stdin, lastFrame, repoKey);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
   });
   it('Invalid RepoKey Error ', async () => {
     vi.mocked(usePolicyGitReposApi).mockReturnValue({
@@ -223,16 +226,10 @@ describe('RepositoryKey  Component', () => {
       />,
     );
 
-    await delay(100);
-    const frameString = lastFrame()?.toString() ?? '';
-    expect(frameString).toMatch(/Enter Your RepositoryKey :/u);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Enter Your RepositoryKey :'));
     const repoKey = 'Invalid RepoKey';
-    await delay(50);
-    stdin.write(repoKey);
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(onError).toHaveBeenCalledOnce();
+    await submitInput(stdin, lastFrame, repoKey);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
   });
   it('Existing repoKey name', async () => {
     vi.mocked(usePolicyGitReposApi).mockReturnValue({
@@ -269,17 +266,10 @@ describe('RepositoryKey  Component', () => {
         onError={onError}
       />,
     );
-    await delay(50);
-    const frameString = lastFrame()?.toString() ?? '';
-    expect(frameString).toMatch(/Enter Your RepositoryKey :/u);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Enter Your RepositoryKey :'));
     const repoKey = 'repo1';
-    await delay(50);
-    stdin.write(repoKey);
-    await delay(50);
-    stdin.write(enter);
-    await delay(100);
-
-    expect(onError).toHaveBeenCalledOnce();
+    await submitInput(stdin, lastFrame, repoKey);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
   });
 });
 
@@ -309,13 +299,8 @@ describe('SSHKey Component', () => {
     expect(frameString).toMatch(/Copy The Public Key to Github:/u);
 
     const sshUrl = 'git@github.com:user/repository.git';
-    await delay(50);
-    stdin.write(sshUrl);
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-
-    expect(onSSHKeySubmit).toHaveBeenCalledOnce();
+    await submitInput(stdin, lastFrame, sshUrl);
+    await vi.waitFor(() => expect(onSSHKeySubmit).toHaveBeenCalledOnce());
     expect(onSSHKeySubmit).toHaveBeenCalledWith(
       expect.stringMatching(/ssh-(?:ed25519|rsa|ecdsa-sha2-[a-z0-9-]+) [A-Za-z0-9+/=]+ [\w.@+-]+/u),
       sshUrl,
@@ -346,13 +331,8 @@ describe('SSHKey Component', () => {
     expect(frameString).toMatch(/Copy The Public Key to Github:/u);
 
     const sshUrl = '';
-    await delay(50);
-    stdin.write(sshUrl);
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-
-    expect(onError).toHaveBeenCalledOnce();
+    await submitInput(stdin, lastFrame, sshUrl);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
     expect(onError).toHaveBeenCalledWith('Please enter a valid SSH URL');
   });
   it("should call onError with 'Please enter a valid SSH URL' for invalid value", async () => {
@@ -380,13 +360,8 @@ describe('SSHKey Component', () => {
     expect(frameString).toMatch(/Copy The Public Key to Github:/u);
 
     const sshUrl = 'invalid_url';
-    await delay(50);
-    stdin.write(sshUrl);
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-
-    expect(onError).toHaveBeenCalledOnce();
+    await submitInput(stdin, lastFrame, sshUrl);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
     expect(onError).toHaveBeenCalledWith('Please enter a valid SSH URL');
   });
 });
@@ -401,12 +376,8 @@ describe('Branch Name component', () => {
     const frameString = lastFrame()?.toString() ?? '';
     expect(frameString).toMatch(/Enter the Branch Name:/u);
     const branchName = 'branch1';
-    await delay(50);
-    stdin.write(branchName);
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(onBranchSubmit).toHaveBeenCalledOnce();
+    await submitInput(stdin, lastFrame, branchName);
+    await vi.waitFor(() => expect(onBranchSubmit).toHaveBeenCalledOnce());
     expect(onBranchSubmit).toHaveBeenCalledWith(branchName);
   });
   it("should call onError with 'Please enter a valid branch name' for empty value", async () => {
@@ -418,186 +389,54 @@ describe('Branch Name component', () => {
     const frameString = lastFrame()?.toString() ?? '';
     expect(frameString).toMatch(/Enter the Branch Name:/u);
     const branchName = '';
-    await delay(50);
-    stdin.write(branchName);
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(onError).toHaveBeenCalledOnce();
+    await submitInput(stdin, lastFrame, branchName);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
     expect(onError).toHaveBeenCalledWith('Please enter a valid branch name');
   });
 });
 
 describe('GitHub Complete Flow', () => {
-  it('should complete the flow', async () => {
-    vi.mocked(usePolicyGitReposApi).mockReturnValue({
-      getRepoList: vi.fn(() =>
-        Promise.resolve({
-          data: [
-            { status: 'active', key: 'repo1' },
-            { status: 'active', key: 'repo2' },
-          ],
-          error: null,
-          status: 200,
-        }),
-      ),
-      configurePermit: vi.fn(() =>
-        Promise.resolve({
-          data: { status: 'valid' },
-          error: null,
-          status: 200,
-        }),
-      ),
-    });
-    const mockGetProjects = vi.fn(() =>
-      Promise.resolve({
+  beforeEach(() => {
+    vi.mocked(useProjectAPI).mockReturnValue({
+      getProjects: vi.fn().mockResolvedValue({
         data: [
           { id: 'proj1', name: 'Project 1' },
           { id: 'proj2', name: 'Project 2' },
         ],
         error: null,
       }),
-    );
-    (useProjectAPI as ReturnType<typeof vi.fn>).mockReturnValue({
-      getProjects: mockGetProjects,
     });
-    const { stdin, lastFrame } = render(<GitHub options={{ apiKey: demoPermitKey }} />);
-    const frameString = lastFrame()?.toString() ?? '';
-    expect(frameString).toMatch(/Loading Token/u);
-    await delay(100);
-    expect(lastFrame()?.toString()).toMatch(/GitOps Configuration Wizard - GitHub/u);
-    await delay(50);
-    stdin.write(arrowDown);
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(lastFrame()?.toString()).toMatch(/Enter Your RepositoryKey :/u);
-    await delay(50);
-    stdin.write('repo3');
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(lastFrame()?.toString()).toMatch(/SSH Key Generated./u);
-    await delay(50);
-    stdin.write('git@github.com:user/repository.git');
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(lastFrame()?.toString()).toMatch(/Enter the Branch Name:/u);
-    await delay(50);
-    stdin.write('main');
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(lastFrame()?.toString()).toMatch(
-      /Your GitOps is configured successfully and will be activated once validated/u,
-    );
   });
-  it('should call without value for the props', async () => {
-    vi.mocked(usePolicyGitReposApi).mockReturnValue({
-      getRepoList: vi.fn(() =>
-        Promise.resolve({
-          data: [
-            { status: 'active', key: 'repo1' },
-            { status: 'active', key: 'repo2' },
-          ],
-          error: null,
-          status: 200,
-        }),
-      ),
-      configurePermit: vi.fn(() =>
-        Promise.resolve({
-          data: { status: 'valid' },
-          error: null,
-          status: 200,
-        }),
-      ),
-    });
-    const mockGetProjects = vi.fn(() =>
-      Promise.resolve({
-        data: [
-          { id: 'proj1', name: 'Project 1' },
-          { id: 'proj2', name: 'Project 2' },
-        ],
-        error: null,
-      }),
-    );
-    (useProjectAPI as ReturnType<typeof vi.fn>).mockReturnValue({
-      getProjects: mockGetProjects,
-    });
-    const { lastFrame } = render(<GitHub options={{ key: undefined }} />);
-    await delay(50);
-    const frameString = lastFrame()?.toString() ?? '';
-    expect(frameString).toMatch(/GitOps Configuration Wizard - GitHub/u);
-  });
-  it('should display Error message for invalid status of the repo', async () => {
-    vi.mocked(usePolicyGitReposApi).mockReturnValue({
-      getRepoList: vi.fn(() =>
-        Promise.resolve({
-          data: [
-            { status: 'active', key: 'repo1' },
-            { status: 'active', key: 'repo2' },
-          ],
-          error: null,
-          status: 200,
-        }),
-      ),
-      configurePermit: vi.fn(() =>
-        Promise.resolve({
-          data: { status: 'invalid' },
-          error: null,
-          status: 200,
-        }),
-      ),
-    });
-    const mockGetProjects = vi.fn(() =>
-      Promise.resolve({
-        data: [
-          { id: 'proj1', name: 'Project 1' },
-          { id: 'proj2', name: 'Project 2' },
-        ],
-        error: null,
-      }),
-    );
-    (useProjectAPI as ReturnType<typeof vi.fn>).mockReturnValue({
-      getProjects: mockGetProjects,
-    });
 
-    const { stdin, lastFrame } = render(<GitHub options={{ apiKey: demoPermitKey }} />);
-    const frameString = lastFrame()?.toString() ?? '';
-    expect(frameString).toMatch(/Loading Token/u);
-    await delay(50);
-    expect(lastFrame()?.toString()).toMatch(/GitOps Configuration Wizard - GitHub/u);
-    await delay(50);
-    stdin.write(arrowDown);
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(lastFrame()?.toString()).toMatch(/Enter Your RepositoryKey :/u);
-    await delay(50);
-    stdin.write('repo3');
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(lastFrame()?.toString()).toMatch(/SSH Key Generated./u);
-    await delay(50);
-    stdin.write('git@github.com:user/repository.git');
-    await delay(50);
-    stdin.write(enter);
-    expect(lastFrame()?.toString()).toMatch(/Enter the Branch Name:/u);
-    await delay(50);
-    stdin.write('main');
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(lastFrame()?.toString()).toMatch(
-      'Invalid configuration. Please check the configuration and try again.',
-    );
+  it('starts the configuration wizard with no arguments', async () => {
+    const { lastFrame } = render(<GitHub options={{}} />);
+    await vi.waitFor(() => expect(lastFrame()).toContain('GitOps Configuration Wizard - GitHub'));
   });
-  it('should work with inactive argument', async () => {
-    vi.mocked(usePolicyGitReposApi).mockReturnValue({
-      getRepoList: vi.fn(() =>
-        Promise.resolve({
+
+  it.each([
+    {
+      status: 'valid',
+      inactive: false,
+      message: 'Your GitOps is configured successfully and will be activated once validated',
+    },
+    {
+      status: 'invalid',
+      inactive: false,
+      message: 'Invalid configuration. Please check the configuration and try again.',
+    },
+    {
+      status: 'valid',
+      inactive: true,
+      message: 'To complete the setup, remember to activate it later',
+    },
+  ])(
+    'handles repository status=$status with inactive=$inactive',
+    async ({ status, inactive, message }) => {
+      const configurePermit = vi
+        .fn()
+        .mockResolvedValue({ data: { status }, error: null, status: 200 });
+      vi.mocked(usePolicyGitReposApi).mockReturnValue({
+        getRepoList: vi.fn().mockResolvedValue({
           data: [
             { status: 'active', key: 'repo1' },
             { status: 'active', key: 'repo2' },
@@ -605,58 +444,40 @@ describe('GitHub Complete Flow', () => {
           error: null,
           status: 200,
         }),
-      ),
-      configurePermit: vi.fn(() =>
-        Promise.resolve({
-          data: { status: 'valid' },
-          error: null,
-          status: 200,
+        configurePermit,
+      });
+
+      const { stdin, lastFrame } = render(<GitHub options={{ apiKey: demoPermitKey, inactive }} />);
+      expect(lastFrame()).toContain('Loading Token');
+      await vi.waitFor(() => expect(lastFrame()).toContain('Project 2'));
+      expect(lastFrame()).toContain('GitOps Configuration Wizard - GitHub');
+      await setImmediate();
+      const frame = () => stripVTControlCharacters(lastFrame() ?? '');
+      await vi.waitFor(() => expect(frame()).toMatch(/\S +Project 1/u));
+      stdin.write(arrowDown);
+      await vi.waitFor(() => expect(frame()).toMatch(/\S +Project 2/u));
+      await setImmediate();
+      stdin.write(enter);
+
+      await vi.waitFor(() => expect(lastFrame()).toContain('Enter Your RepositoryKey :'));
+      await submitInput(stdin, lastFrame, 'repo3');
+
+      const url = 'git@github.com:user/repository.git';
+      await vi.waitFor(() => expect(lastFrame()).toContain('SSH Key Generated.'));
+      await submitInput(stdin, lastFrame, url);
+
+      await vi.waitFor(() => expect(lastFrame()).toContain('Enter the Branch Name:'));
+      await submitInput(stdin, lastFrame, 'main');
+      await vi.waitFor(() => expect(lastFrame()).toContain(message));
+      expect(configurePermit).toHaveBeenCalledExactlyOnceWith(
+        'proj2',
+        expect.objectContaining({
+          key: 'repo3',
+          url,
+          mainBranchName: 'main',
+          activateWhenValidated: !inactive,
         }),
-      ),
-    });
-    const mockGetProjects = vi.fn(() =>
-      Promise.resolve({
-        data: [
-          { id: 'proj1', name: 'Project 1' },
-          { id: 'proj2', name: 'Project 2' },
-        ],
-        error: null,
-      }),
-    );
-    (useProjectAPI as ReturnType<typeof vi.fn>).mockReturnValue({
-      getProjects: mockGetProjects,
-    });
-    const { stdin, lastFrame } = render(
-      <GitHub options={{ apiKey: demoPermitKey, inactive: true }} />,
-    );
-    const frameString = lastFrame()?.toString() ?? '';
-    expect(frameString).toMatch(/Loading Token/u);
-    await delay(100);
-    expect(lastFrame()?.toString()).toMatch(/GitOps Configuration Wizard - GitHub/u);
-    await delay(50);
-    stdin.write(arrowDown);
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(lastFrame()?.toString()).toMatch(/Enter Your RepositoryKey :/u);
-    await delay(50);
-    stdin.write('repo3');
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(lastFrame()?.toString()).toMatch(/SSH Key Generated./u);
-    await delay(50);
-    stdin.write('git@github.com:user/repository.git');
-    await delay(50);
-    stdin.write(enter);
-    expect(lastFrame()?.toString()).toMatch(/Enter the Branch Name:/u);
-    await delay(50);
-    stdin.write('main');
-    await delay(50);
-    stdin.write(enter);
-    await delay(50);
-    expect(lastFrame()?.toString()).toMatch(
-      /Your GitOps is configured succesffuly. To complete the setup, remember to activate it later/u,
-    );
-  });
+      );
+    },
+  );
 });

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { loadAuthToken } from '#src/lib/auth.js';

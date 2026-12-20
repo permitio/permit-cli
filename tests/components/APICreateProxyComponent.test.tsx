@@ -24,7 +24,7 @@ vi.mock('ink-text-input', () => ({
 }));
 
 // ——— Mock Spinner ———
-vi.mock('ink-spinner', () => ({
+vi.mock('#src/components/Spinner.js', () => ({
   default: () => <Text>Spinner</Text>,
 }));
 

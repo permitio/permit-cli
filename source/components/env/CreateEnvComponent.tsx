@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import TextInput from 'ink-text-input';
 import { useAuth } from '#src/components/AuthProvider.js';
 import { useEnvironmentApi } from '#src/hooks/useEnvironmentApi.js';

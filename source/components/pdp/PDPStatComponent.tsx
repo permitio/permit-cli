@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Box, Newline, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import { useAuth } from '#src/components/AuthProvider.js';
 import type { PDPStatsProps } from '#src/commands/pdp/stats.js';
 import { getPermitApiStatisticsUrl } from '#src/config.js';

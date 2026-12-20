@@ -1,6 +1,6 @@
-import type { Permit } from 'permitio';
+import type { ExportClient } from '#src/lib/env/export/client.js';
 import type { HCLGenerator, WarningCollector } from '#src/lib/env/export/types.js';
-import { createSafeId, fetchList } from '#src/lib/env/export/utils.js';
+import { createSafeId } from '#src/lib/env/export/utils.js';
 import Handlebars from 'handlebars';
 import type { TemplateDelegate } from 'handlebars';
 import { readFileSync } from 'fs';
@@ -28,7 +28,7 @@ export class ResourceSetGenerator implements HCLGenerator {
   private resourceAttributes: ResourceAttribute[] = [];
 
   constructor(
-    private permit: Permit,
+    private permit: ExportClient,
     private warningCollector: WarningCollector,
   ) {
     // Load and compile the template
@@ -44,7 +44,7 @@ export class ResourceSetGenerator implements HCLGenerator {
 
   private async fetchResourceAttributes(): Promise<void> {
     try {
-      const resources = await fetchList(params => this.permit.api.resources.list(params), {});
+      const resources = await this.permit.api.resources.list();
 
       resources.forEach(resource => {
         // Skip the built-in user resource
@@ -74,10 +74,7 @@ export class ResourceSetGenerator implements HCLGenerator {
     try {
       // First fetch resource data to build maps
       await this.fetchResourceAttributes();
-      const resourceSets = await fetchList(
-        params => this.permit.api.conditionSets.list(params),
-        {},
-      );
+      const resourceSets = await this.permit.api.conditionSets.list();
 
       const validSets = resourceSets
         .filter(set => set.type === 'resourceset' && set.resource_id)

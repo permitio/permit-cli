@@ -2,8 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Box, Text } from 'ink';
 import SelectInput from 'ink-select-input';
 import { formatExample, installationCommand } from '#src/utils/init/utils.js';
-import { useAuth } from '#src/components/AuthProvider.js';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 
 interface Props {
   action: string;
@@ -14,7 +13,6 @@ interface Props {
     lastName?: string | undefined;
     email?: string | undefined;
   };
-  apiKey?: string | undefined;
   onComplete: () => void;
   onError: (error: string) => void;
 }
@@ -29,15 +27,7 @@ const getLanguageKey = (filename: string): string => {
   return 'node'; // Default
 };
 
-export default function ImplementComponent({
-  action,
-  resource,
-  user,
-  apiKey,
-  onComplete,
-  onError,
-}: Props) {
-  const { authToken } = useAuth();
+export default function ImplementComponent({ action, resource, user, onComplete, onError }: Props) {
   const [language, setLanguage] = useState<string>('example.js');
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<'initial' | 'done' | 'error' | 'processing'>('initial');
@@ -46,15 +36,7 @@ export default function ImplementComponent({
   useEffect(() => {
     if (step === 'processing') {
       try {
-        const fileName = language;
-        const token = apiKey || authToken;
-        if (!token) {
-          throw new Error('No API key or auth token available');
-        }
-
-        const content = formatExample(fileName, token, action, resource, user);
-
-        setImplementCode(content);
+        setImplementCode(formatExample(language, action, resource, user));
         setStep('done');
       } catch (error_) {
         const errorMessage = error_ instanceof Error ? error_.message : String(error_);
@@ -63,7 +45,7 @@ export default function ImplementComponent({
         onError(errorMessage);
       }
     }
-  }, [step, language, apiKey, authToken, action, resource, user, onError]);
+  }, [step, language, action, resource, user, onError]);
 
   if (step === 'initial') {
     return (
@@ -82,7 +64,7 @@ export default function ImplementComponent({
             },
             {
               label: 'Java',
-              value: 'Example.java',
+              value: 'example.java',
             },
             {
               label: 'Go',
@@ -94,7 +76,7 @@ export default function ImplementComponent({
             },
             {
               label: '.NET (C#)',
-              value: 'Example.cs',
+              value: 'example.cs',
             },
           ]}
           onSelect={item => {
@@ -132,7 +114,7 @@ export default function ImplementComponent({
           </Box>
         </Box>
 
-        {/* Code Sample Section */}
+        <Text>Set PERMIT_API_KEY in the application environment before running this example.</Text>
         <Box marginY={1}>
           <Text bold color="yellow">
             Code Sample:

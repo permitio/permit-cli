@@ -1,4 +1,4 @@
-import type { Permit } from 'permitio';
+import type { ExportClient } from '#src/lib/env/export/client.js';
 import type { HCLGenerator, WarningCollector } from '#src/lib/env/export/types.js';
 import Handlebars from 'handlebars';
 import type { TemplateDelegate } from 'handlebars';
@@ -62,7 +62,7 @@ export class RoleGenerator implements HCLGenerator {
   private resourceMap = new Map<string, PermitResource>();
 
   constructor(
-    private permit: Permit,
+    private permit: ExportClient,
     private warningCollector: WarningCollector,
   ) {
     // Register Handlebars helpers

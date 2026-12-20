@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import { authCallbackServer, browserAuth } from '#src/lib/auth.js';
 import { useAuthApi } from '#src/hooks/useAuthApi.js';
 import { useApiKeyApi } from '#src/hooks/useApiKeyApi.js';

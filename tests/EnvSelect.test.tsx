@@ -1,11 +1,10 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Select from '#src/commands/env/select.js';
 
 import EnvironmentSelection from '#src/components/EnvironmentSelection.js';
 import { saveAuthToken } from '#src/lib/auth.js';
-import delay from 'delay';
 import SelectComponent from '#src/components/env/SelectComponent';
 
 const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
@@ -67,12 +66,28 @@ vi.mock('#src/lib/auth.js', () => ({
   loadRegion: vi.fn(() => Promise.resolve()),
 }));
 
+function selectEnvironment() {
+  vi.mocked(EnvironmentSelection).mockImplementation(({ onComplete }) => {
+    React.useEffect(() => {
+      onComplete(
+        { label: 'Org1', value: 'org1' },
+        { label: 'Proj1', value: 'proj1' },
+        { label: 'Env1', value: 'env1' },
+        'secret_token',
+      );
+    }, []);
+    return null;
+  });
+}
+
 beforeEach(() => {
-  vi.restoreAllMocks();
+  vi.mocked(saveAuthToken).mockReset();
+  vi.mocked(EnvironmentSelection).mockReset();
   vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
 });
 
 afterEach(() => {
+  cleanup();
   vi.restoreAllMocks();
 });
 
@@ -83,68 +98,38 @@ describe('Select Component', () => {
   });
 
   it('should handle environment selection successfully', async () => {
-    // Mock saveAuthToken
+    selectEnvironment();
     vi.mocked(saveAuthToken).mockResolvedValueOnce();
-
-    // Mock EnvironmentSelection component
-    vi.mocked(EnvironmentSelection).mockImplementation(({ onComplete }) => {
-      React.useEffect(() => {
-        onComplete(
-          { label: 'Org1', value: 'org1' },
-          { label: 'Proj1', value: 'proj1' },
-          { label: 'Env1', value: 'env1' },
-          'secret_token',
-        );
-      }, []);
-      return null;
-    });
-
     const { lastFrame } = render(<Select options={{ apiKey: 'valid_api_key' }} />);
 
-    await delay(100); // Allow async operations to complete
-
-    expect(lastFrame()).toMatch(/Environment: Env1 selected successfully/u);
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('Environment: Env1 selected successfully'),
+    );
+    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(0));
+    expect(saveAuthToken).toHaveBeenCalledWith('secret_token');
   });
+
   it('should handle environment selection failure', async () => {
-    // Mock saveAuthToken
-    vi.mocked(saveAuthToken).mockRejectedValueOnce('Failed to save token');
-
-    // Mock EnvironmentSelection component
-    vi.mocked(EnvironmentSelection).mockImplementation(({ onComplete }) => {
-      React.useEffect(() => {
-        onComplete(
-          { label: 'Org1', value: 'org1' },
-          { label: 'Proj1', value: 'proj1' },
-          { label: 'Env1', value: 'env1' },
-          'secret_token',
-        );
-      }, []);
-      return null;
-    });
-
+    selectEnvironment();
+    vi.mocked(saveAuthToken).mockRejectedValueOnce(new Error('Failed to save token'));
     const { lastFrame } = render(<SelectComponent />);
 
-    await delay(100); // Allow async operations to complete
-
-    expect(lastFrame()).toMatch(/Failed to save token/u);
-    expect(process.exit).toHaveBeenCalledWith(1);
+    await vi.waitFor(() => {
+      expect(lastFrame()).toContain('Failed to save token');
+      expect(lastFrame()).not.toContain('selected successfully');
+      expect(process.exit).toHaveBeenCalledWith(1);
+    });
   });
 
-  it('handle complete environment selection process', async () => {
+  it('handles the complete environment selection process', async () => {
+    selectEnvironment();
     vi.mocked(saveAuthToken).mockResolvedValueOnce();
-    vi.mocked(EnvironmentSelection).mockImplementation(({ onComplete }) => {
-      React.useEffect(() => {
-        onComplete(
-          { label: 'Org1', value: 'org1' },
-          { label: 'Proj1', value: 'proj1' },
-          { label: 'Env1', value: 'env1' },
-          'secret_token',
-        );
-      }, []);
-      return null;
-    });
     const { lastFrame } = render(<SelectComponent />);
-    await delay(100); // Allow async operations to complete
-    expect(lastFrame()).toMatch(/Environment: Env1 selected successfully/u);
+
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('Environment: Env1 selected successfully'),
+    );
+    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(0));
+    expect(saveAuthToken).toHaveBeenCalledExactlyOnceWith('secret_token');
   });
 });

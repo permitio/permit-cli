@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useGeneratePolicySnapshot } from '#src/components/test/hooks/usePolicySnapshot.js';
 import { Box, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import SelectInput from 'ink-select-input';
 
 interface Props {

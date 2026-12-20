@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises';
 import { render } from 'ink-testing-library';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,12 +27,11 @@ describe('Template application', () => {
     await vi.waitFor(() => expect(stdin.listenerCount('readable')).toBeGreaterThan(0));
     stdin.write('\u001B[B');
     await vi.waitFor(() => expect(lastFrame()).toMatch(/❯\s*second/u));
-    await new Promise(resolve => {
-      setImmediate(resolve);
-    });
+    await setImmediate();
     stdin.write('\r');
     await vi.waitFor(() => expect(lastFrame()).toContain('Press Enter'));
     expect(applyTemplate).toHaveBeenCalledWith('second', 'fake-key');
+    await setImmediate();
     stdin.write('\r');
     await vi.waitFor(() => expect(onComplete).toHaveBeenCalledWith('post', 'read'));
   });

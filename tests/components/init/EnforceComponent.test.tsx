@@ -2,7 +2,6 @@ import React from 'react';
 import { render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import EnforceComponent from '#src/components/init/EnforceComponent.js';
-import delay from 'delay';
 import { Text } from 'ink';
 import type { Mock } from 'vitest';
 
@@ -51,14 +50,9 @@ vi.mock('#src/components/pdp/PDPRunComponent.js', () => ({
 }));
 
 // Mock Spinner component
-vi.mock('ink-spinner', () => ({
+vi.mock('#src/components/Spinner.js', () => ({
   default: ({ type }: any) => <Text>Spinner-{type}</Text>,
 }));
-
-// Helper function to wait for effects
-const waitForEffects = async (time = 50) => {
-  await delay(time);
-};
 
 describe('EnforceComponent', () => {
   // Reset mocks before each test
@@ -90,9 +84,7 @@ describe('EnforceComponent', () => {
       // Select Run PDP option
       if (globalThis.selectRun) globalThis.selectRun();
 
-      await waitForEffects();
-
-      expect(lastFrame()).toContain('Running PDP...');
+      await vi.waitFor(() => expect(lastFrame()).toContain('Running PDP...'));
       expect(lastFrame()).toContain('PDPRunComponent-actual');
     });
 
@@ -102,13 +94,11 @@ describe('EnforceComponent', () => {
 
       // Navigate to run step
       if (globalThis.selectRun) globalThis.selectRun();
-      await waitForEffects();
+      await vi.waitFor(() => expect(globalThis.pdpRunComplete).toBeTypeOf('function'));
 
       // Simulate PDPRunComponent completion
       if (globalThis.pdpRunComplete) globalThis.pdpRunComplete();
-      await waitForEffects();
-
-      expect(onComplete).toHaveBeenCalled();
+      await vi.waitFor(() => expect(onComplete).toHaveBeenCalled());
     });
 
     it('should call onError when PDPRunComponent fails', async () => {
@@ -117,13 +107,11 @@ describe('EnforceComponent', () => {
 
       // Navigate to run step
       if (globalThis.selectRun) globalThis.selectRun();
-      await waitForEffects();
+      await vi.waitFor(() => expect(globalThis.pdpRunComplete).toBeTypeOf('function'));
 
       // Simulate PDPRunComponent error
       if (globalThis.pdpRunError) globalThis.pdpRunError('PDP run failed');
-      await waitForEffects();
-
-      expect(onError).toHaveBeenCalledWith('PDP run failed');
+      await vi.waitFor(() => expect(onError).toHaveBeenCalledWith('PDP run failed'));
     });
   });
 
@@ -134,9 +122,7 @@ describe('EnforceComponent', () => {
       // Select Show PDP command option
       if (globalThis.selectShow) globalThis.selectShow();
 
-      await waitForEffects();
-
-      expect(lastFrame()).toContain('PDPRunComponent-dryRun');
+      await vi.waitFor(() => expect(lastFrame()).toContain('PDPRunComponent-dryRun'));
     });
 
     it('should call onComplete when showing command completes', async () => {
@@ -145,13 +131,11 @@ describe('EnforceComponent', () => {
 
       // Navigate to show step
       if (globalThis.selectShow) globalThis.selectShow();
-      await waitForEffects();
+      await vi.waitFor(() => expect(globalThis.pdpRunComplete).toBeTypeOf('function'));
 
       // Simulate PDPRunComponent completion
       if (globalThis.pdpRunComplete) globalThis.pdpRunComplete();
-      await waitForEffects();
-
-      expect(onComplete).toHaveBeenCalled();
+      await vi.waitFor(() => expect(onComplete).toHaveBeenCalled());
     });
 
     it('should call onError when showing command fails', async () => {
@@ -160,13 +144,11 @@ describe('EnforceComponent', () => {
 
       // Navigate to show step
       if (globalThis.selectShow) globalThis.selectShow();
-      await waitForEffects();
+      await vi.waitFor(() => expect(globalThis.pdpRunComplete).toBeTypeOf('function'));
 
       // Simulate PDPRunComponent error
       if (globalThis.pdpRunError) globalThis.pdpRunError('Command generation failed');
-      await waitForEffects();
-
-      expect(onError).toHaveBeenCalledWith('Command generation failed');
+      await vi.waitFor(() => expect(onError).toHaveBeenCalledWith('Command generation failed'));
     });
   });
 
@@ -177,13 +159,11 @@ describe('EnforceComponent', () => {
 
       // Navigate to run step
       if (globalThis.selectRun) globalThis.selectRun();
-      await waitForEffects();
+      await vi.waitFor(() => expect(globalThis.pdpRunComplete).toBeTypeOf('function'));
 
       // Simulate error
       if (globalThis.pdpRunError) globalThis.pdpRunError('Test error');
-      await waitForEffects();
-
-      expect(onError).toHaveBeenCalledWith('Test error');
+      await vi.waitFor(() => expect(onError).toHaveBeenCalledWith('Test error'));
     });
   });
 });

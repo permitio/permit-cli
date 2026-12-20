@@ -3,7 +3,7 @@ import type { infer as zType } from 'zod';
 import type { options as originalOptions } from '#src/commands/api/sync/user.js';
 import TextInput from 'ink-text-input';
 import { Box, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import SelectInput from 'ink-select-input';
 import { useAuth } from '#src/components/AuthProvider.js';
 import { useParseUserData } from '#src/hooks/useParseUserData.js';

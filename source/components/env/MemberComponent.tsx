@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import { TextInput } from '@inkjs/ui';
 
 import type { ApiKeyScope } from '#src/hooks/useApiKeyApi.js';
@@ -69,7 +69,7 @@ export default function MemberComponent({
 
   useEffect(() => {
     if (error || state === 'done') {
-      process.exit(1);
+      process.exit(error ? 1 : 0);
     }
   }, [error, state]);
 

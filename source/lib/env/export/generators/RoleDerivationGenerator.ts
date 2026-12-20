@@ -1,4 +1,4 @@
-import type { Permit } from 'permitio';
+import type { ExportClient } from '#src/lib/env/export/client.js';
 import type { HCLGenerator, WarningCollector } from '#src/lib/env/export/types.js';
 import Handlebars from 'handlebars';
 import { readFileSync } from 'fs';
@@ -40,7 +40,7 @@ export class RoleDerivationGenerator implements HCLGenerator {
   private processedDerivations = new Set<string>();
 
   constructor(
-    private permit: Permit,
+    private permit: ExportClient,
     private warningCollector: WarningCollector,
   ) {
     const templatePath = join(import.meta.dirname, '../templates/role-derivation.hcl');

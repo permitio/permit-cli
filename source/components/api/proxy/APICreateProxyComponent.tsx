@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Text } from 'ink';
 import TextInput from 'ink-text-input';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import SelectInput from 'ink-select-input';
 import type { infer as zType } from 'zod';
 import { useCreateProxy } from '#src/hooks/useCreateProxy.js';

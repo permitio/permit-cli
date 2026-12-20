@@ -9,8 +9,14 @@
   `--local` from scripts. Apply auto-approves changes and discards the temporary state.
 - The hosted `permit policy create ai` command has been removed. Use
   `permit policy create simple` to define resources, actions and roles interactively.
+- Application examples and generated tests read `PERMIT_API_KEY` at runtime. Remove `--api-key`
+  from `permit test generate code-sample` and set that variable in the test environment.
 - The PDP Docker command reads the key from the environment. Dry runs omit the key.
 - `permit env export` no longer lists internal helpers as subcommands.
+- Use the documented long flags instead of multi-character shortcuts such as `-ua`,
+  `-ra`, `-userId` and `-cols`. Their equivalents are `--user-attributes`,
+  `--resource-attributes`, `--key` and `--create-column-resources`.
+  Proxy mapping flags start with two dashes, for example `--mapping-rules`.
 
 ### Development
 

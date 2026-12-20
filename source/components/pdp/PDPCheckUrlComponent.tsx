@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import { parseAttributes } from '#src/utils/attributes.js';
 import { useCheckPdpApi } from '#src/hooks/useCheckPdpApi.js';
 import type { PDPCheckUrlProps } from '#src/commands/pdp/check-url.js';

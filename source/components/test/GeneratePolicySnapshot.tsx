@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { Newline, Text } from 'ink';
-import Spinner from 'ink-spinner';
+import Spinner from '#src/components/Spinner.js';
 import { useGeneratePolicySnapshot } from '#src/components/test/hooks/usePolicySnapshot.js';
 import { CodeSampleComponent } from '#src/components/test/code-samples/CodeSampleComponent.js';
 
