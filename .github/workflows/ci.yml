@@ -75,7 +75,8 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           git merge-base "$BASE" "$HEAD" >/dev/null
-          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="--pretty=medium $BASE..$HEAD"
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner \
+            --log-opts="--pretty=medium --diff-merges=first-parent $BASE..$HEAD"
       - name: Reject new high and critical vulnerabilities
         if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1

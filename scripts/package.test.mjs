@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { releaseVersion } from './package.mjs';
+import { checkPackageFiles, releaseVersion } from './package.mjs';
 
 describe('npm release', () => {
   it.each(['v1.0.0', '1.0.0'])('normalizes %s', tag => {
@@ -18,6 +19,17 @@ describe('npm release', () => {
   it.each(['', 'v', 'latest', '1.0', 'vv1.0.0', 'v01.2.3', '1.2.3\nextra'])('rejects %j', tag => {
     expect(() => releaseVersion(tag, false)).toThrow();
   });
+});
+
+it('rejects stale commands and missing assets in a release archive', () => {
+  const paths = new Set(['LICENSE', 'README.md', 'package.json']);
+  for (const file of readdirSync('dist', { recursive: true, withFileTypes: true })) {
+    if (file.isFile()) paths.add(join(file.parentPath, file.name).replaceAll(sep, '/'));
+  }
+  checkPackageFiles(paths);
+  expect(() => checkPackageFiles([...paths, 'dist/commands/obsolete.js'])).toThrow('obsolete.js');
+  paths.delete('dist/templates/blog-access.tf');
+  expect(() => checkPackageFiles(paths)).toThrow('blog-access.tf');
 });
 
 it('requires every PR job in the CI result', () => {
@@ -39,4 +51,12 @@ it('loads the compiled commands without a native keychain', () => {
   expect(help('env', 'export')).toContain('--file');
   expect(help('env', 'export')).not.toContain('generators');
   expect(help('policy', 'create')).toContain('simple');
+}, 15_000);
+
+it('keeps the documented long options when registering commands with Pastel', () => {
+  expect(help('pdp', 'check')).toContain('--resource-attributes');
+  expect(help('pdp', 'check-url')).toContain('--user-attributes');
+  expect(help('api', 'sync', 'user')).toContain('--key');
+  expect(help('api', 'create', 'proxy')).toContain('--mapping-rule-method');
+  expect(help('env', 'apply', 'trino')).toContain('--create-column-resources');
 }, 15_000);
