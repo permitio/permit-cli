@@ -1,4 +1,5 @@
 import { fetchUtil, MethodE } from '#src/utils/fetchUtil.js';
+import type { components } from '#src/lib/api/v1.js';
 import type { AuthContextType } from '#src/components/AuthProvider.js';
 import { getFactsApiUrl } from '#src/config.js';
 
@@ -30,21 +31,8 @@ export function permitApi<T>(
   return fetchUtil<T>(url.toString(), method, auth.authToken || apiKey, undefined, body);
 }
 
-// Core interfaces for API interactions - keep in sync with Permit.io OpenAPI spec
-export interface UserData {
-  key: string;
-  email: string;
-  first_name: string;
-  last_name: string;
-  roles: { role: string; tenant: string }[];
-}
-
-// Response interfaces mirror API contract - consider generating from OpenAPI
-export interface ListUsersResponse {
-  data: UserData[];
-  total_count: number;
-  page?: number;
-}
+export type UserData = components['schemas']['UserRead'];
+type ListUsersResponse = components['schemas']['PaginatedResult_UserRead_'];
 
 export interface RoleAssignmentResponse {
   user: string;
@@ -54,8 +42,10 @@ export interface RoleAssignmentResponse {
 
 // Request interfaces ensure type safety across all API calls
 export interface ListUsersRequest extends PermitApiOptions {
-  page?: number;
-  perPage?: number;
+  page: number;
+  perPage: number;
+  all: boolean;
+  includeResourceInstanceRoles: boolean;
   role?: string | undefined;
   tenant?: string | undefined;
 }
@@ -68,14 +58,43 @@ export interface RoleAssignmentRequest extends PermitApiOptions {
 
 // Centralized API client - single source of truth for all Permit.io API calls
 export const usersApi = {
-  list: (options: ListUsersRequest) => {
-    // Support both global and tenant-scoped user listing
-    const endpoint = options.tenant ? `tenants/${options.tenant}/users` : 'users';
-    return permitApi<ListUsersResponse>(endpoint, options, MethodE.GET, undefined, {
-      page: String(options.page || 1),
-      per_page: String(options.perPage || 50),
-      ...(options.role && { role: options.role }),
-    });
+  async list(options: ListUsersRequest) {
+    const endpoint = options.tenant
+      ? `tenants/${encodeURIComponent(options.tenant)}/users`
+      : 'users';
+    const users: UserData[] = [];
+    const firstPage = options.all ? 1 : options.page;
+    for (let page = firstPage; ; page++) {
+      const { data, success, error } = await permitApi<ListUsersResponse>(
+        endpoint,
+        options,
+        MethodE.GET,
+        undefined,
+        {
+          page: String(page),
+          per_page: String(options.perPage),
+          ...(options.role && { role: options.role }),
+          ...(options.includeResourceInstanceRoles && { include_resource_instance_roles: 'true' }),
+        },
+      );
+      if (!success) throw new Error(`Failed to fetch users on page ${page}: ${error}`);
+      if (
+        !data ||
+        !Array.isArray(data.data) ||
+        !Number.isSafeInteger(data.total_count) ||
+        data.total_count < 0
+      ) {
+        throw new Error(`Invalid user list on page ${page}. Expected users and a total count.`);
+      }
+      users.push(...data.data);
+      if (!options.all || users.length >= data.total_count) {
+        const pageCount = data.page_count || Math.ceil(data.total_count / options.perPage);
+        return { users, pageCount };
+      }
+      if (data.data.length === 0) {
+        throw new Error(`Incomplete user list on page ${page}. Retry to fetch all users.`);
+      }
+    }
   },
 
   // Role assignment endpoints follow RBAC best practices

@@ -1,7 +1,7 @@
 import React from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import List from '#src/commands/api/users/list.js';
+import List, { options as listOptions } from '#src/commands/api/users/list.js';
 import Assign from '#src/commands/api/users/assign.js';
 import Unassign from '#src/commands/api/users/unassign.js';
 
@@ -59,106 +59,167 @@ vi.mock('#src/lib/auth.js', async () => {
 
 afterEach(cleanup);
 
+const member = {
+  key: 'alex-key',
+  email: 'a@example.org',
+  first_name: 'Alex',
+  last_name: 'Ray',
+  roles: [{ tenant: 'north', role: 'admin' }],
+  associated_tenants: [
+    {
+      tenant: 'north',
+      roles: ['admin'],
+      resource_instance_roles: [{ resource: 'doc', resource_instance: '42', role: 'reader' }],
+    },
+    {
+      tenant: 'south',
+      roles: [],
+      resource_instance_roles: [{ resource: 'doc', resource_instance: '42', role: 'writer' }],
+    },
+  ],
+};
+
+const guest = { key: 'guest', roles: [], associated_tenants: [] };
+
 describe('API Users List Command', () => {
+  const originalExitCode = process.exitCode;
+
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.mocked(fetch).mockReset();
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    process.exitCode = originalExitCode;
   });
 
-  it('should render users list successfully', async () => {
-    (fetch as any).mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        success: true,
-        data: [
-          {
-            key: 'user1',
-            email: 'test@test.com',
-            first_name: 'Test',
-            last_name: 'User',
-            roles: [],
-          },
-        ],
-        total_count: 1,
-        page: 1,
-      }),
-    });
-
-    // Vi.mocked(useApiKeyApi).mockReturnValue({
-    // 	ValidateApiKeyScope: vi.fn(() =>
-    // 		Promise.resolve({
-    // 			Valid: true,
-    // 			Scope: {
-    // 				Project_id: 'proj1',
-    // 				Environment_id: 'env1',
-    // 				Organization_id: 'org1',
-    // 			},
-    // 			Error: null,
-    // 		}),
-    // 	),
-    // 	GetProjectEnvironmentApiKey: vi.fn(),
-    // 	GetApiKeyScope: vi.fn(),
-    // 	GetApiKeyList: vi.fn(),
-    // 	GetApiKeyById: vi.fn(),
-    // 	ValidateApiKey: vi.fn(),
-    // 	CreateApiKey: vi.fn(),
-    // });
-
-    const options = {
-      apiKey: demoPermitKey,
-      page: 1,
-      perPage: 10,
-      all: false,
-      expandKey: false,
-    };
-
+  it('keeps the compact table and fetches only the requested page by default', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({ data: [member], total_count: 5, page_count: 3 }),
+    );
+    const options = listOptions.parse({ apiKey: demoPermitKey, page: 3, perPage: 2 });
     const { lastFrame } = render(<List options={options} />);
-    expect(lastFrame()?.toString()).toMatch(/Loading Token/u);
-
-    await vi.waitFor(() => expect(lastFrame()).toMatch(/Showing 1 items/u));
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('Showing 1 items | Page 3 | Total Pages: 3'),
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/users\?page=3&per_page=2$/u),
+      expect.anything(),
+    );
+    expect(lastFrame()).toMatch(/5 .*alex-ke\.\.\./u);
+    expect(lastFrame()).toContain('admin');
+    expect(lastFrame()).not.toContain('instance');
+    expect(lastFrame()).not.toContain('reader');
   });
 
-  it('should handle fetch errors', async () => {
-    (fetch as any).mockResolvedValue({
-      ok: false,
-      text: async () => 'Failed to fetch users',
-    });
+  it.each([
+    { tenant: undefined, path: 'users' },
+    { tenant: 'north', path: 'tenants/north/users' },
+  ])(
+    'includes resource instance roles and filters on every page of $path',
+    async ({ tenant, path }) => {
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(Response.json({ data: [member], total_count: 2, page_count: 2 }))
+        .mockResolvedValueOnce(Response.json({ data: [guest], total_count: 2, page_count: 2 }));
+      const options = listOptions.parse({
+        apiKey: demoPermitKey,
+        page: 2,
+        perPage: 1,
+        all: true,
+        tenant,
+        role: 'admin',
+        expandKey: true,
+        includeResourceInstanceRoles: true,
+      });
+      const { lastFrame } = render(<List options={options} />);
+      await vi.waitFor(() => expect(lastFrame()).toContain('Showing 2 items | All items'));
+      expect(fetch).toHaveBeenCalledTimes(2);
+      for (const [index, [url]] of vi.mocked(fetch).mock.calls.entries()) {
+        const { pathname, searchParams } = new URL(String(url));
+        expect(pathname).toBe(`/v2/facts/proj1/env1/${path}`);
+        expect(Object.fromEntries(searchParams)).toEqual({
+          include_resource_instance_roles: 'true',
+          role: 'admin',
+          page: String(index + 1),
+          per_page: '1',
+        });
+      }
+      expect(lastFrame()).toContain('alex-key');
+      expect(lastFrame()?.match(/admin/gu)).toHaveLength(1);
+      expect(lastFrame()).toMatch(/north .*reader .*doc:42/u);
+      expect(lastFrame()).toMatch(/south .*writer .*doc:42/u);
+      expect(lastFrame()).toMatch(/2 .*guest/u);
+    },
+  );
 
-    // Vi.mocked(useApiKeyApi).mockReturnValue({
-    // 	ValidateApiKeyScope: vi.fn(() =>
-    // 		Promise.resolve({
-    // 			Valid: true,
-    // 			Scope: {
-    // 				Project_id: 'proj1',
-    // 				Environment_id: 'env1',
-    // 				Organization_id: 'org1',
-    // 			},
-    // 			Error: null,
-    // 		}),
-    // 	),
-    // 	GetProjectEnvironmentApiKey: vi.fn(),
-    // 	GetApiKeyScope: vi.fn(),
-    // 	GetApiKeyList: vi.fn(),
-    // 	GetApiKeyById: vi.fn(),
-    // 	ValidateApiKey: vi.fn(),
-    // 	CreateApiKey: vi.fn(),
-    // });
-
-    const options = {
-      apiKey: demoPermitKey,
-      page: 1,
-      perPage: 10,
-      all: false,
-      expandKey: false,
+  it('keeps tenant roles without deprecated roles or any instance grants', async () => {
+    const user = {
+      key: 'jane',
+      associated_tenants: [{ tenant: 'west', roles: ['manager'] }],
     };
-
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ data: [user], total_count: 1 }));
+    const options = listOptions.parse({
+      apiKey: demoPermitKey,
+      includeResourceInstanceRoles: true,
+    });
     const { lastFrame } = render(<List options={options} />);
-    expect(lastFrame()?.toString()).toMatch(/Loading Token/u);
-    await vi.waitFor(() => expect(lastFrame()?.toString()).toMatch(/Error/u));
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/west .*manager/u));
+    expect(lastFrame()).not.toContain('undefined');
   });
+
+  it('fetches a short final page without instance roles when the page count is zero', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(
+        Response.json({ data: [member, guest], total_count: 3, page_count: 0 }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ data: [{ key: 'last', roles: [] }], total_count: 3, page_count: 0 }),
+      );
+    const options = listOptions.parse({ apiKey: demoPermitKey, all: true, perPage: 2 });
+    const { lastFrame } = render(<List options={options} />);
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('Showing 3 items | All items | Total Pages: 2'),
+    );
+    expect(lastFrame()).toContain('last');
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(lastFrame()).not.toContain('instance');
+  });
+
+  it('reports when no users match and stops fetching', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({ data: [], total_count: 0, page_count: 0 }),
+    );
+    const options = listOptions.parse({ apiKey: demoPermitKey, all: true });
+    const { lastFrame } = render(<List options={options} />);
+    await vi.waitFor(() => expect(lastFrame()).toContain('No users found'));
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {
+      scenario: 'HTTP failure',
+      reply: () => new Response('Failed to fetch users', { status: 500 }),
+    },
+    { scenario: 'invalid payload', reply: () => Response.json({ data: null, total_count: 2 }) },
+    { scenario: 'incomplete list', reply: () => Response.json({ data: [], total_count: 2 }) },
+  ])('reports a page two $scenario without presenting partial results', async ({ reply }) => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json({ data: [member], total_count: 2, page_count: 2 }))
+      .mockResolvedValueOnce(reply());
+    const options = listOptions.parse({ apiKey: demoPermitKey, all: true, perPage: 1 });
+    const { lastFrame } = render(<List options={options} />);
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/Error: .*page 2/u));
+    expect(lastFrame()).not.toContain('All items');
+    expect(process.exitCode).toBe(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([{ page: 0 }, { perPage: 101 }, { perPage: 0 }, { page: 1.5 }])(
+    'rejects invalid pagination %j',
+    input => {
+      expect(listOptions.safeParse(input).success).toBe(false);
+    },
+  );
 });
 
 describe('API Users Commands', () => {
