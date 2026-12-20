@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { usePermitRelationApi } from '#src/hooks/openapi/usePermitRelationApi';
+import { usePermitRelationApi } from '#src/hooks/openapi/usePermitRelationApi.js';
 
 // Mock the auth hook
 vi.mock('#src/components/AuthProvider', () => ({
@@ -90,6 +90,9 @@ describe('usePermitRelationApi', () => {
     });
 
     mockPostFn.mockImplementation(path => {
+      if (path.endsWith('/implicit_grants')) {
+        return { data: { role: 'admin' }, response: { status: 200 } };
+      }
       if (path.includes('relations')) {
         return {
           data: {
@@ -269,25 +272,74 @@ describe('usePermitRelationApi', () => {
       relation: 'parent',
     });
 
-    // Expect calls to create resource roles and update the role with granted_to
-    expect(mockPatchFn).toHaveBeenCalledWith(
-      '/v2/schema/{proj_id}/{env_id}/resources/{resource_id}/roles/{role_id}',
+    expect(mockPatchFn).not.toHaveBeenCalled();
+    expect(mockPostFn).toHaveBeenCalledWith(
+      '/v2/schema/{proj_id}/{env_id}/resources/{resource_id}/roles/{role_id}/implicit_grants',
       { resource_id: 'task', role_id: 'taskAdmin' },
-      expect.objectContaining({
-        granted_to: expect.objectContaining({
-          users_with_role: expect.arrayContaining([
-            expect.objectContaining({
-              role: 'admin',
-              linked_by_relation: 'parent',
-            }),
-          ]),
-        }),
-      }),
+      {
+        role: 'admin',
+        on_resource: 'project',
+        linked_by_relation: 'parent',
+        when: { no_direct_roles_on_object: false },
+      },
     );
     expect(derivedRoleResult.success).toBeTruthy();
     expect(derivedRoleResult.data).toHaveProperty('base_role', 'admin');
     expect(derivedRoleResult.data).toHaveProperty('derived_role', 'taskAdmin');
   }, 10_000);
+
+  it('preserves all inheritance and skips an existing implicit grant', async () => {
+    mockGetFn
+      .mockResolvedValueOnce({
+        data: {
+          key: 'taskAdmin',
+          extends: ['viewer'],
+          permissions: ['editors', 'read'],
+          granted_to: {
+            users_with_role: [
+              { role: 'admin', on_resource: 'project', linked_by_relation: 'parent' },
+            ],
+          },
+        },
+        response: { status: 200 },
+      })
+      .mockResolvedValueOnce({
+        data: [{ key: 'parent', subject_resource: 'project' }],
+        response: { status: 200 },
+      })
+      .mockResolvedValueOnce({
+        data: { key: 'admin' },
+        response: { status: 200 },
+      });
+    const { createDerivedRole } = usePermitRelationApi();
+    const result = await createDerivedRole({
+      base_role: 'admin',
+      derived_role: 'taskAdmin',
+      resource: 'task',
+      relation: 'parent',
+    });
+    expect(result.success).toBe(true);
+    expect(mockPatchFn).not.toHaveBeenCalled();
+    expect(mockPostFn).not.toHaveBeenCalled();
+  });
+
+  it('aborts derived grants after an unsuccessful role lookup', async () => {
+    mockGetFn.mockResolvedValueOnce({
+      error: 'unavailable',
+      response: { status: 503 },
+    });
+    const { createDerivedRole } = usePermitRelationApi();
+    const result = await createDerivedRole({
+      base_role: 'admin',
+      derived_role: 'taskAdmin',
+      resource: 'task',
+      relation: 'parent',
+    });
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('unavailable');
+    expect(mockPatchFn).not.toHaveBeenCalled();
+    expect(mockPostFn).not.toHaveBeenCalled();
+  });
 
   it('should handle missing required fields for derived role', async () => {
     const { createDerivedRole } = usePermitRelationApi();
@@ -302,7 +354,7 @@ describe('usePermitRelationApi', () => {
   });
 
   it('should handle error when creating derived role with no relations', async () => {
-    // Mock GET to return empty relations
+    mockGetFn.mockResolvedValueOnce({ data: { key: 'errorRole' }, response: { status: 200 } });
     mockGetFn.mockImplementationOnce(() => ({
       data: { data: [] },
       error: null,
@@ -322,6 +374,6 @@ describe('usePermitRelationApi', () => {
 
     expect(derivedRoleResult.success).toBeFalsy();
 
-    expect(derivedRoleResult.error).toContain('Could not determine valid relation');
+    expect(derivedRoleResult.error).toContain('No relations found');
   });
 });

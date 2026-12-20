@@ -50,15 +50,14 @@ const TestComponent = ({
     try {
       if (operation === 'getExisting') {
         const results = await getExistingResources();
-        return [...results].join(',');
+        return [...results.keys()].join(',');
       } else if (operation === 'createBulk') {
         await createBulkResources(resources);
         return 'completed';
       }
       return '';
     } catch (error) {
-      console.error('Operation failed:', error);
-      return 'error';
+      return error instanceof Error ? error.message : String(error);
     }
   };
 

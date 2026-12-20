@@ -1,5 +1,5 @@
 import { HTTP_METHODS, isDuplicateError, sanitizeKey } from '#src/utils/openapiUtils.js';
-import type { ApiResponse, Operation, PathItem } from '#src/utils/openapiUtils.js';
+import type { ApiResponse, Operation, PathItem, RelationData } from '#src/utils/openapiUtils.js';
 import { PERMIT_EXTENSIONS } from '#src/hooks/openapi/process/openapiConstants.js';
 import type { ProcessorContext } from '#src/hooks/openapi/process/openapiConstants.js';
 import type {
@@ -19,14 +19,6 @@ type CreateDerivedRoleFunction = (
   derivedRoleData: DerivedRoleRequest,
 ) => Promise<ApiResponse<DerivedRoleResponse>>;
 type SetProgressFunction = (message: string) => void;
-
-// Define relation data type
-interface RelationData {
-  subject_resource: string;
-  object_resource: string;
-  key?: string;
-  name?: string;
-}
 
 // Helper function to process a single relation
 async function processRelation(
@@ -135,7 +127,7 @@ export async function processRelations(
 
     const pathLevelRelation = typedPathItem[PERMIT_EXTENSIONS.RELATION];
     if (pathLevelRelation && typeof pathLevelRelation === 'object') {
-      await processRelation(pathLevelRelation as RelationData, context, services, 'path-level');
+      await processRelation(pathLevelRelation, context, services, 'path-level');
     }
 
     // Then check operations for relations (existing behavior)
@@ -146,12 +138,7 @@ export async function processRelations(
       // Process relation
       const relation = operation[PERMIT_EXTENSIONS.RELATION];
       if (relation && typeof relation === 'object') {
-        await processRelation(
-          relation as RelationData,
-          context,
-          services,
-          `operation-level [${method}]`,
-        );
+        await processRelation(relation, context, services, `operation-level [${method}]`);
       }
     }
   }
@@ -160,70 +147,25 @@ export async function processRelations(
 }
 
 export async function processDerivedRoles(
-  context: ProcessorContext,
   pathItems: Record<string, PathItem>,
   createDerivedRole: CreateDerivedRoleFunction,
 ) {
-  const { warnings } = context;
-
-  for (const [, pathItem] of Object.entries(pathItems || {})) {
-    if (!pathItem || typeof pathItem !== 'object') continue;
-
-    const typedPathItem = pathItem as PathItem;
-
-    // Process HTTP methods
+  for (const path of Object.values(pathItems)) {
     for (const method of HTTP_METHODS) {
-      const operation = typedPathItem[method] as Operation | undefined;
-      if (!operation) continue;
-
-      // Process derived role
-      const derivedRole = operation[PERMIT_EXTENSIONS.DERIVED_ROLE];
-      if (derivedRole && typeof derivedRole === 'object') {
-        interface DerivedRoleData {
-          base_role: string;
-          derived_role: string;
-          resource?: string;
-          relation?: string;
-        }
-
-        try {
-          const derivedRoleData = derivedRole as DerivedRoleData;
-
-          // Use the resource from the path if not specified
-          const rawResource =
-            derivedRoleData.resource || (typedPathItem[PERMIT_EXTENSIONS.RESOURCE] as string) || '';
-
-          const resourceKey = sanitizeKey(rawResource);
-
-          // Default relation if not specified
-          const relationKey = derivedRoleData.relation || 'parent';
-
-          try {
-            // Create the derived role with the relation
-            const derivedRoleRequest: DerivedRoleRequest = {
-              base_role: derivedRoleData.base_role,
-              derived_role: derivedRoleData.derived_role,
-              resource: resourceKey,
-              relation: relationKey,
-            };
-
-            const derivedRoleResult = await createDerivedRole(derivedRoleRequest);
-
-            if (derivedRoleResult.error) {
-              const warningMsg = `Could not create role derivation automatically: ${JSON.stringify(derivedRoleResult.error)}`;
-              warnings.push(warningMsg);
-            }
-          } catch (innerError) {
-            const warningMsg = `Could not create role derivation automatically: ${innerError}`;
-            warnings.push(warningMsg);
-          }
-        } catch (derivedRoleError) {
-          const warningMsg = `Could not set up role derivation: ${derivedRoleError}`;
-          warnings.push(warningMsg);
-        }
+      const role = path?.[method]?.[PERMIT_EXTENSIONS.DERIVED_ROLE];
+      if (!role || typeof role !== 'object') continue;
+      const resource = sanitizeKey(role.resource || path[PERMIT_EXTENSIONS.RESOURCE] || '');
+      const result = await createDerivedRole({
+        base_role: role.base_role,
+        derived_role: role.derived_role,
+        resource,
+        relation: role.relation || 'parent',
+      });
+      if (result.error) {
+        const reason =
+          typeof result.error === 'string' ? result.error : JSON.stringify(result.error);
+        throw new Error(`Failed to derive role ${resource}:${role.derived_role}: ${reason}`);
       }
     }
   }
-
-  return context;
 }

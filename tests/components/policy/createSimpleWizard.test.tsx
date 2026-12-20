@@ -66,6 +66,7 @@ describe('CreateSimpleWizard', () => {
 
     vi.mocked(useRolesApi).mockReturnValue({
       createBulkRoles: mockCreateBulkRoles,
+      getExistingRoles: vi.fn().mockResolvedValue(new Set()),
     });
   });
 
@@ -198,13 +199,16 @@ describe('CreateSimpleWizard', () => {
     expect(process.exit).toHaveBeenCalledOnce();
 
     // Verify API calls were made with correct data
-    expect(mockCreateBulkResources).toHaveBeenCalledWith([
-      expect.objectContaining({
-        key: 'resource1',
-        actions: { read: { name: 'Read' } },
-      }),
-    ]);
+    expect(mockCreateBulkResources).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          key: 'resource1',
+          actions: { read: { name: 'Read' } },
+        }),
+      ],
+      'add',
+    );
 
-    expect(mockCreateBulkRoles).toHaveBeenCalledWith([{ name: 'admin', key: 'admin' }]);
+    expect(mockCreateBulkRoles).toHaveBeenCalledWith([{ name: 'admin', key: 'admin' }], new Set());
   });
 });

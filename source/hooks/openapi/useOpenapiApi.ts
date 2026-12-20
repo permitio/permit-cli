@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { usePermitResourceApi } from '#src/hooks/openapi/usePermitResourceApi.js';
+import { useRolesApi } from '#src/hooks/useRolesApi.js';
 import { usePermitRoleApi } from '#src/hooks/openapi/usePermitRoleApi.js';
 import { usePermitRelationApi } from '#src/hooks/openapi/usePermitRelationApi.js';
 import { usePermitUrlMappingApi } from '#src/hooks/openapi/usePermitUrlMappingApi.js';
@@ -9,8 +10,8 @@ import { usePermitUrlMappingApi } from '#src/hooks/openapi/usePermitUrlMappingAp
  */
 export const useOpenapiApi = () => {
   const { listResources, createResource, updateResource, createAction } = usePermitResourceApi();
-  const { listRoles, getRole, createRole, updateRole, createResourceRole, updateResourceRole } =
-    usePermitRoleApi();
+  const { getExistingRoles, createBulkRoles } = useRolesApi();
+  const { applyResourceRole } = usePermitRoleApi();
   const { getRelationByKey, createRelation, createDerivedRole } = usePermitRelationApi();
   const { deleteUrlMappings, createUrlMappings } = usePermitUrlMappingApi();
 
@@ -23,12 +24,9 @@ export const useOpenapiApi = () => {
       createAction,
 
       // Role operations
-      listRoles,
-      getRole,
-      createRole,
-      updateRole,
-      createResourceRole,
-      updateResourceRole,
+      getExistingRoles,
+      createBulkRoles,
+      applyResourceRole,
 
       // Relation operations
       getRelationByKey,
@@ -47,12 +45,9 @@ export const useOpenapiApi = () => {
       createAction,
 
       // Role operations
-      listRoles,
-      getRole,
-      createRole,
-      updateRole,
-      createResourceRole,
-      updateResourceRole,
+      getExistingRoles,
+      createBulkRoles,
+      applyResourceRole,
 
       // Relation operations
       getRelationByKey,

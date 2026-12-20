@@ -13,13 +13,6 @@ export interface ActionResponse {
   description?: string;
 }
 
-export interface RoleResponse {
-  key: string;
-  name: string;
-  description?: string;
-  permissions?: string[];
-}
-
 export interface RelationResponse {
   key: string;
   name: string;

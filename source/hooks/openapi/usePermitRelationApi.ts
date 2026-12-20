@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { useCallback, useMemo } from 'react';
 import { useAuth } from '#src/components/AuthProvider.js';
 import { isDuplicateError } from '#src/utils/openapiUtils.js';
@@ -14,7 +15,6 @@ interface PaginatedResult<T> {
   page_count?: number;
 }
 type PaginatedRelationRead = PaginatedResult<RelationRead>;
-type ResourceRoleUpdate = components['schemas']['ResourceRoleUpdate'];
 type RelationCreate = components['schemas']['RelationCreate'];
 type ResourceRoleCreate = components['schemas']['ResourceRoleCreate'];
 type DerivedRoleResponse = DerivedRoleObject;
@@ -49,25 +49,14 @@ async function pollForEntity<T>(
   const startTime = Date.now();
   let intervalMs = initialIntervalMs;
   while (Date.now() - startTime < maxTimeMs) {
-    try {
-      const result = await checkFunction();
-      if (result.exists) return result;
-    } catch {
-      /* Continue */
-    }
+    const result = await checkFunction();
+    if (result.exists) return result;
     const remainingTime = maxTimeMs - (Date.now() - startTime);
     if (remainingTime <= 0) break;
-    const waitTime = Math.min(intervalMs, remainingTime);
-    await new Promise(resolve => {
-      setTimeout(resolve, waitTime);
-    });
+    await delay(Math.min(intervalMs, remainingTime));
     intervalMs = Math.min(intervalMs * 1.5, 1000);
   }
-  try {
-    return await checkFunction();
-  } catch {
-    return { exists: false };
-  }
+  return checkFunction();
 }
 
 // --- The Hook ---
@@ -242,24 +231,13 @@ export const usePermitRelationApi = () => {
     ): Promise<{ exists: boolean; data?: ResourceRoleRead | undefined }> => {
       const path = '/v2/schema/{proj_id}/{env_id}/resources/{resource_id}/roles/{role_id}';
       const pathParams = { resource_id: resourceKey, role_id: roleKey };
-      try {
-        const {
-          data: existingRole,
-          error,
-          response,
-        } = await authenticatedApiClient().GET(path, pathParams);
-        if (error && response?.status !== 404) {
-          /* Log non-404 */
-        }
-        return { exists: Boolean(existingRole && !error), data: existingRole };
-      } catch (error: unknown) {
-        let status: number | undefined;
-        if (isErrorWithResponse(error)) {
-          status = error.response?.status ?? error.status;
-        }
-        if (status === 404) return { exists: false };
-        return { exists: false };
+      const { data, error, response } = await authenticatedApiClient().GET(path, pathParams);
+      if (response.status === 404) return { exists: false };
+      if (error || response.status !== 200 || !data?.key) {
+        const reason = error || (response.status === 200 ? 'invalid role' : response.status);
+        throw new Error(`Failed to read role ${resourceKey}:${roleKey}: ${reason}`);
       }
+      return { exists: true, data };
     },
     [authenticatedApiClient],
   );
@@ -345,7 +323,7 @@ export const usePermitRelationApi = () => {
           subjectResourceKey,
           derivedRoleKey,
         );
-        if (!roleCreateResult.success && ![200, 409].includes(roleCreateResult.status ?? 0)) {
+        if (!roleCreateResult.success) {
           return {
             success: false,
             error: `Failed ensure derived role ${derivedRoleKey}: ${roleCreateResult.error}`,
@@ -387,10 +365,7 @@ export const usePermitRelationApi = () => {
           objectResourceKey,
           baseRoleKey,
         );
-        if (
-          !baseRoleCreateResult.success &&
-          ![200, 409].includes(baseRoleCreateResult.status ?? 0)
-        ) {
+        if (!baseRoleCreateResult.success) {
           return {
             success: false,
             error: `Failed ensure base role ${baseRoleKey} on ${objectResourceKey}: ${baseRoleCreateResult.error}`,
@@ -398,33 +373,27 @@ export const usePermitRelationApi = () => {
           };
         }
 
-        // Update the derived role with the granted_to rule
-        const updatePath = '/v2/schema/{proj_id}/{env_id}/resources/{resource_id}/roles/{role_id}';
-        const updatePathParams = {
-          resource_id: subjectResourceKey,
-          role_id: derivedRoleKey,
-        };
-        const updateBody: ResourceRoleUpdate = {
-          granted_to: {
-            users_with_role: [
-              {
-                role: baseRoleKey,
-                on_resource: objectResourceKey,
-                linked_by_relation: relationToUseKey,
-                when: { no_direct_roles_on_object: false },
-              },
-            ],
-            when: { no_direct_roles_on_object: false },
-          },
-          extends: [],
-        };
-        const { error, response } = await authenticatedApiClient().PATCH(
-          updatePath,
-          updatePathParams,
-          updateBody,
+        const existing = roleCreateResult.data?.granted_to?.users_with_role;
+        const assigned = existing?.some(
+          rule =>
+            rule.role === baseRoleKey &&
+            rule.on_resource === objectResourceKey &&
+            rule.linked_by_relation === relationToUseKey,
         );
-        if (error) {
-          return handleError(`${operation} PATCH`, { error, response });
+        if (!assigned) {
+          const { error, response } = await authenticatedApiClient().POST(
+            '/v2/schema/{proj_id}/{env_id}/resources/{resource_id}/roles/{role_id}/implicit_grants',
+            { resource_id: subjectResourceKey, role_id: derivedRoleKey },
+            {
+              role: baseRoleKey,
+              on_resource: objectResourceKey,
+              linked_by_relation: relationToUseKey,
+              when: { no_direct_roles_on_object: false },
+            },
+          );
+          if (error || response.status !== 200) {
+            return handleError(operation, { error, response });
+          }
         }
 
         const successData: DerivedRoleResponse = {
@@ -442,7 +411,7 @@ export const usePermitRelationApi = () => {
           success: true,
           data: successData,
           error: null,
-          status: response.status,
+          status: 200,
         };
       } catch (error: unknown) {
         return handleError(operation, error);

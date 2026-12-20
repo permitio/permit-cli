@@ -1,270 +1,205 @@
-import React from 'react';
 import { cleanup, render } from 'ink-testing-library';
-import { Text } from 'ink';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useRolesApi } from '#src/hooks/useRolesApi.js';
-import type { components } from '#src/lib/api/v1.js';
+import CreateSimpleWizard from '#src/components/policy/CreateSimpleWizard.js';
 
-// Simple delay function
-const delay = ms =>
-  new Promise(resolve => {
-    setTimeout(resolve, ms);
-  });
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
-// Mock the client hook - create mock functions that we can reference
-const mockGetFn = vi.fn();
-const mockPostFn = vi.fn();
-const mockPatchFn = vi.fn();
+function roleApi() {
+  let api: ReturnType<typeof useRolesApi>;
+  function Roles() {
+    api = useRolesApi();
+    return null;
+  }
+  render(<Roles />);
+  return api!;
+}
 
-// Mock at the module level
-vi.mock('#src/hooks/useClient.js', () => ({
-  default: () => ({
-    authenticatedApiClient: () => ({
-      GET: mockGetFn,
-      POST: mockPostFn,
-      PATCH: mockPatchFn,
-    }),
-    unAuthenticatedApiClient: () => ({
-      GET: vi.fn(),
-      POST: vi.fn(),
-    }),
-  }),
-}));
-
-// Test component to call and display hook results
-const TestComponent = ({
-  operation,
-  roles = [{ key: 'admin', name: 'Admin', permissions: ['*:*'] }],
-}: {
-  operation: 'getExisting' | 'createBulk';
-  roles?: components['schemas']['RoleCreate'][];
-}) => {
-  const { getExistingRoles, createBulkRoles, status, errorMessage } = useRolesApi();
-
-  const handleOperation = async () => {
-    try {
-      if (operation === 'getExisting') {
-        const results = await getExistingRoles();
-        return [...results].join(',');
-      } else if (operation === 'createBulk') {
-        await createBulkRoles(roles);
-        return 'completed';
-      }
-      return '';
-    } catch (error) {
-      console.error('Operation failed:', error);
-      return 'error';
-    }
-  };
-
-  const [result, setResult] = React.useState<string>('');
-
-  React.useEffect(() => {
-    handleOperation().then(setResult);
-  }, [operation, JSON.stringify(roles)]);
-
-  return (
-    <>
-      <Text>Status: {status}</Text>
-      <Text>Error: {errorMessage || 'none'}</Text>
-      <Text>Result: {result}</Text>
-    </>
+async function applySimple() {
+  const onComplete = vi.fn();
+  const onError = vi.fn();
+  const { unmount } = render(
+    <CreateSimpleWizard
+      presentResources={['document']}
+      presentActions={['write']}
+      presentRoles={['editor|document:write|document:write']}
+      onComplete={onComplete}
+      onError={onError}
+    />,
   );
-};
-
-describe('useRolesApi', () => {
-  beforeEach(() => {
-    // Reset mock functions before each test
-    vi.resetAllMocks();
+  await vi.waitFor(() => {
+    expect(onComplete.mock.calls.length + onError.mock.calls.length).toBe(1);
   });
+  unmount();
+  return { onComplete, onError };
+}
 
-  afterEach(() => {
-    cleanup();
-  });
-
-  it('should get existing roles successfully', async () => {
-    // Mock the successful API response
-    mockGetFn.mockResolvedValue({
-      data: [{ key: 'admin' }, { key: 'user' }],
-      error: null,
-    });
-
-    const { lastFrame } = render(<TestComponent operation="getExisting" />);
-
-    // Wait for the component to process the API response
-    await delay(50);
-
-    expect(lastFrame()).toContain('Status: idle');
-    expect(lastFrame()).toContain('Error: none');
-    expect(lastFrame()).toContain('Result: admin,user');
-    expect(mockGetFn).toHaveBeenCalledWith('/v2/schema/{proj_id}/{env_id}/roles');
-  });
-
-  it('should handle paginated roles response', async () => {
-    // Mock paginated API response
-    mockGetFn.mockResolvedValue({
-      data: {
-        data: [{ key: 'admin' }, { key: 'editor' }],
-      },
-      error: null,
-    });
-
-    const { lastFrame } = render(<TestComponent operation="getExisting" />);
-
-    // Wait for the component to process the API response
-    await delay(50);
-
-    expect(lastFrame()).toContain('Result: admin,editor');
-  });
-
-  it('should handle invalid response formats', async () => {
-    // Mock invalid response format
-    mockGetFn.mockResolvedValue({
-      data: { invalid: 'format' }, // Not an array or paged result
-      error: null,
-    });
-
-    const { lastFrame } = render(<TestComponent operation="getExisting" />);
-
-    // Wait for the component to process the API response
-    await delay(50);
-
-    expect(lastFrame()).toContain('Error: Invalid roles response format');
-  });
-
-  it('should create new roles with POST', async () => {
-    // Mock empty existing roles
-    mockGetFn.mockResolvedValue({
-      data: [],
-      error: null,
-    });
-
-    // Mock successful POST
-    mockPostFn.mockResolvedValue({
-      data: { key: 'admin' },
-      error: null,
-    });
-
-    const role = { key: 'admin', name: 'Admin', permissions: ['*:*'] };
-    const { lastFrame } = render(<TestComponent operation="createBulk" roles={[role]} />);
-
-    // Wait for the component to process the API response
-    await delay(50);
-
-    expect(lastFrame()).toContain('Status: done');
-    expect(lastFrame()).toContain('Error: none');
-    expect(lastFrame()).toContain('Result: completed');
-    expect(mockPostFn).toHaveBeenCalledWith('/v2/schema/{proj_id}/{env_id}/roles', undefined, role);
-    // PATCH shouldn't be called for new roles
-    expect(mockPatchFn).not.toHaveBeenCalled();
-  });
-
-  it('should update existing roles with PATCH', async () => {
-    // Mock existing roles
-    mockGetFn.mockResolvedValue({
-      data: [{ key: 'admin' }],
-      error: null,
-    });
-
-    // Mock successful PATCH
-    mockPatchFn.mockResolvedValue({
-      data: { key: 'admin' },
-      error: null,
-    });
-
+describe('simple policy role grants', () => {
+  it('reads all pages and preserves unrelated grants on reruns', async () => {
     const role = {
-      key: 'admin',
-      name: 'Administrator',
-      permissions: ['posts:read', 'posts:write'],
-    };
-
-    const { lastFrame } = render(<TestComponent operation="createBulk" roles={[role]} />);
-
-    // Wait for the component to process the API response
-    await delay(50);
-
-    expect(lastFrame()).toContain('Status: done');
-    expect(lastFrame()).toContain('Result: completed');
-
-    // Check that PATCH was called correctly (with key removed from body)
-    expect(mockPatchFn).toHaveBeenCalledWith(
-      '/v2/schema/{proj_id}/{env_id}/roles/{role_id}',
-      { role_id: 'admin' },
-      {
-        name: 'Administrator',
-        permissions: ['posts:read', 'posts:write'],
-      },
-      undefined,
-    );
-
-    // POST shouldn't be called for existing roles
-    expect(mockPostFn).not.toHaveBeenCalled();
-  });
-
-  it('should handle both new and existing roles', async () => {
-    // Mock existing roles
-    mockGetFn.mockResolvedValue({
-      data: [{ key: 'admin' }],
-      error: null,
-    });
-
-    // Mock successful POST and PATCH
-    mockPostFn.mockResolvedValue({ data: { key: 'editor' }, error: null });
-    mockPatchFn.mockResolvedValue({ data: { key: 'admin' }, error: null });
-
-    const roles = [
-      {
-        key: 'admin',
-        name: 'Administrator',
-        permissions: ['*:*'],
-      },
-      {
-        key: 'editor',
-        name: 'Editor',
-        permissions: ['posts:read', 'posts:write'],
-      },
-    ];
-
-    const { lastFrame } = render(<TestComponent operation="createBulk" roles={roles} />);
-
-    // Wait for the component to process the API response
-    await delay(100);
-
-    expect(lastFrame()).toContain('Status: done');
-
-    // Check PATCH was called for admin
-    expect(mockPatchFn).toHaveBeenCalledWith(
-      '/v2/schema/{proj_id}/{env_id}/roles/{role_id}',
-      { role_id: 'admin' },
-      { name: 'Administrator', permissions: ['*:*'] },
-      undefined,
-    );
-
-    // Check POST was called for editor
-    expect(mockPostFn).toHaveBeenCalledWith('/v2/schema/{proj_id}/{env_id}/roles', undefined, {
       key: 'editor',
-      name: 'Editor',
-      permissions: ['posts:read', 'posts:write'],
+      name: 'Custom title',
+      permissions: ['document:editors', 'document:read'],
+      extends: ['viewer'],
+    };
+    const writes: unknown[] = [];
+    const pages: string[] = [];
+    const actions: Record<string, unknown> = { read: { name: 'Read' } };
+    const added: unknown[] = [];
+    vi.stubGlobal('fetch', async (request: Request) => {
+      const url = new URL(request.url);
+      if (request.method === 'GET') {
+        if (url.pathname.endsWith('/resources')) {
+          return Response.json([{ key: 'document', actions }]);
+        }
+        const page = url.searchParams.get('page') ?? '1';
+        pages.push(page);
+        const data = page === '1' ? [{ key: 'other' }] : [role];
+        return Response.json({ data, page_count: 2, total_count: 2 });
+      }
+      const body = await request.json();
+      if (url.pathname.includes('/roles')) {
+        writes.push({
+          method: request.method,
+          path: url.pathname.slice(url.pathname.indexOf('/roles')),
+          body,
+        });
+        if (url.pathname.endsWith('/permissions')) {
+          role.permissions = [...new Set([...role.permissions, ...body.permissions])];
+        }
+      }
+      if (url.pathname.endsWith('/resources/document/actions')) {
+        added.push(body);
+        actions[body.key] = body;
+      }
+      if (url.pathname.endsWith('/resources/document')) {
+        expect(body).not.toHaveProperty('actions');
+      }
+      return Response.json({});
     });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { onError } = await applySimple();
+      expect(onError).not.toHaveBeenCalled();
+    }
+    expect(pages).toEqual(['1', '2', '1', '2']);
+    expect(added).toEqual([{ key: 'write', name: 'write' }]);
+    expect(writes.length).toBeGreaterThan(0);
+    for (const write of writes) {
+      expect(write).toEqual({
+        method: 'POST',
+        path: '/roles/editor/permissions',
+        body: { permissions: ['document:write'] },
+      });
+    }
+    expect(role.permissions).toEqual(['document:editors', 'document:read', 'document:write']);
   });
 
-  it('should handle errors when updating roles', async () => {
-    // Mock existing roles
-    mockGetFn.mockResolvedValue({
-      data: [{ key: 'admin' }],
-      error: null,
+  it.each(['unavailable', 'malformed', 'network', 'incomplete'])(
+    'stops before any write on a %s role page',
+    async reason => {
+      const writes: string[] = [];
+      vi.stubGlobal('fetch', (request: Request) => {
+        const url = new URL(request.url);
+        if (request.method !== 'GET') writes.push(url.pathname);
+        if (url.pathname.endsWith('/roles')) {
+          if (url.searchParams.get('page') !== '2') {
+            return Response.json({ data: [{ key: 'other' }], page_count: 2, total_count: 2 });
+          }
+          if (reason === 'incomplete') {
+            return Response.json({ data: [], page_count: 2, total_count: 2 });
+          }
+          if (reason === 'network') throw new Error('connection lost');
+          if (reason === 'malformed') return Response.json({ data: [null] });
+          return Response.json({ detail: 'unavailable' }, { status: 503 });
+        }
+        return Response.json([]);
+      });
+      const { onError } = await applySimple();
+      expect(onError).toHaveBeenCalledWith(expect.stringContaining('Failed to create policy'));
+      expect(writes).toEqual([]);
+    },
+  );
+
+  it('creates new roles, grants existing roles and skips empty updates', async () => {
+    const writes: unknown[] = [];
+    vi.stubGlobal('fetch', async (request: Request) => {
+      if (request.method === 'GET') {
+        return Response.json([{ key: 'editor' }, { key: 'viewer' }]);
+      }
+      writes.push(await request.json());
+      return Response.json({});
     });
+    const owner = { key: 'owner', name: 'Owner', permissions: ['document:own'] };
+    await roleApi().createBulkRoles([
+      owner,
+      { key: 'editor', name: 'Editor', permissions: ['document:write'] },
+      { key: 'viewer', name: 'Viewer', permissions: [] },
+    ]);
+    expect(writes).toEqual([owner, { permissions: ['document:write'] }]);
+  });
 
-    // Mock PATCH error
-    mockPatchFn.mockResolvedValue({ data: null, error: 'PATCH error' });
+  it('follows unwrapped role pages to the final partial page', async () => {
+    const full = Array.from({ length: 100 }, (_, index) => ({ key: String(index) }));
+    vi.stubGlobal('fetch', (request: Request) => {
+      const page = new URL(request.url).searchParams.get('page');
+      return Response.json(page === '1' ? full : [{ key: 'editor' }]);
+    });
+    const roles = await roleApi().getExistingRoles();
+    expect(roles.size).toBe(101);
+    expect(roles.has('editor')).toBe(true);
+  });
 
-    const role = { key: 'admin', name: 'Admin', permissions: ['*:*'] };
-    const { lastFrame } = render(<TestComponent operation="createBulk" roles={[role]} />);
+  it.each([403, 409])('handles concurrent role creation status %i', async status => {
+    const grants: unknown[] = [];
+    vi.stubGlobal('fetch', async (request: Request) => {
+      if (request.method === 'GET') return Response.json([]);
+      if (new URL(request.url).pathname.endsWith('/roles')) {
+        return Response.json({ detail: 'failed' }, { status });
+      }
+      grants.push(await request.json());
+      return Response.json({});
+    });
+    const pending = roleApi().createBulkRoles([
+      { key: 'editor', name: 'Editor', permissions: ['document:write'] },
+    ]);
+    if (status === 409) {
+      await pending;
+      expect(grants).toEqual([{ permissions: ['document:write'] }]);
+    } else {
+      await expect(pending).rejects.toThrow(/create role editor/u);
+      expect(grants).toEqual([]);
+    }
+  });
 
-    // Wait for the component to process the API response
-    await delay(50);
+  it('stops before role assignment when action creation fails', async () => {
+    const grants: string[] = [];
+    vi.stubGlobal('fetch', (request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (request.method === 'GET') {
+        return Response.json(path.endsWith('/resources') ? [{ key: 'document', actions: {} }] : []);
+      }
+      if (path.endsWith('/actions')) return Response.json({ detail: 'denied' }, { status: 403 });
+      if (path.includes('/roles')) grants.push(path);
+      return Response.json({});
+    });
+    const { onError } = await applySimple();
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining('document:write'));
+    expect(grants).toEqual([]);
+  });
 
-    expect(lastFrame()).toContain('Status: error');
-    expect(lastFrame()).toContain('Error: PATCH error');
+  it('propagates errors when granting permissions', async () => {
+    vi.stubGlobal('fetch', (request: Request) =>
+      request.method === 'GET'
+        ? Response.json([{ key: 'editor' }])
+        : Response.json({ detail: 'not allowed' }, { status: 403 }),
+    );
+    await expect(
+      roleApi().createBulkRoles([
+        { key: 'editor', name: 'Editor', permissions: ['document:write'] },
+      ]),
+    ).rejects.toThrow(/editor.*not allowed/u);
   });
 });

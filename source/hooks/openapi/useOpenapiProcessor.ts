@@ -4,13 +4,12 @@ import SwaggerParser from '@apidevtools/swagger-parser';
 import { useOpenapiApi } from '#src/hooks/openapi/useOpenapiApi.js';
 import type { ApiResponse, OpenApiDocument } from '#src/utils/openapiUtils.js';
 import {
+  collectRoles,
   createMappings,
   generateUrlMappings,
   processDerivedRoles,
   processRelations,
-  processResourceRoles,
   processResources,
-  processRoles,
 } from '#src/hooks/openapi/process/openapiProcessorExports.js';
 import type {
   ActionResponse,
@@ -21,8 +20,6 @@ import type {
   RelationRequest,
   RelationResponse,
   ResourceResponse,
-  RoleResponse,
-  RoleWithPermissions,
   UrlMappingRequest,
   UrlMappingResponse,
 } from '#src/hooks/openapi/process/openapiProcessorExports.js';
@@ -43,12 +40,9 @@ export const useOpenapiProcessor = ({
     createResource,
     updateResource,
     createAction,
-    listRoles,
-    getRole,
-    createRole,
-    updateRole,
-    createResourceRole,
-    updateResourceRole,
+    getExistingRoles,
+    createBulkRoles,
+    applyResourceRole,
     createRelation,
     createDerivedRole,
     deleteUrlMappings,
@@ -87,61 +81,23 @@ export const useOpenapiProcessor = ({
       const context: ProcessorContext = {
         resources: new Set<string>(),
         actions: new Map<string, Set<string>>(),
-        roles: new Set<string>(),
-        resourceRoles: new Map<string, boolean>(),
         relations: new Map<string, string>(),
         mappings: [],
         errors: [],
         warnings: [],
         existingResources: [],
-        existingRoles: [],
         baseUrl,
       };
 
-      // List existing resources and roles to avoid conflicts
-      try {
-        const response = await listResources();
-        if (response && response.data) {
-          if (Array.isArray(response.data)) {
-            context.existingResources = response.data;
-          }
-          // If data has a nested data property that's an array, use that
-          else if (
-            response.data &&
-            typeof response.data === 'object' &&
-            'data' in response.data &&
-            Array.isArray(response.data.data)
-          ) {
-            context.existingResources = response.data.data;
-          }
-        }
-      } catch (error) {
-        console.log('Error fetching resources:', error);
-        // Continue with empty resources array if fetching fails
+      const { tenantRoles, resourceRoles } = collectRoles(parsedSpec.paths ?? {});
+      const existingRoles = await getExistingRoles();
+      const { data, error, response } = await listResources();
+      const resources = Array.isArray(data) ? data : data?.data;
+      if (error || !response.ok || !Array.isArray(resources)) {
+        throw new Error(`Failed to read resources: ${error || response.status}`);
       }
+      context.existingResources = resources;
 
-      try {
-        const response = await listRoles();
-        if (response && response.data) {
-          if (Array.isArray(response.data)) {
-            context.existingRoles = response.data;
-          }
-          // If data has a nested data property that's an array, use that
-          else if (
-            response.data &&
-            typeof response.data === 'object' &&
-            'data' in response.data &&
-            Array.isArray(response.data.data)
-          ) {
-            context.existingRoles = response.data.data;
-          }
-        }
-      } catch (error) {
-        console.log('Error fetching roles:', error);
-        // Continue with empty roles array if fetching fails
-      }
-
-      // Process each stage in sequence
       setProgress('Processing OpenAPI extensions...');
       await processResources(
         context,
@@ -156,17 +112,7 @@ export const useOpenapiProcessor = ({
       );
 
       setProgress('Creating roles and permissions...');
-      await processRoles(
-        context,
-        parsedSpec.paths || {},
-        getRole as (role: string) => Promise<ApiResponse<RoleWithPermissions>>,
-        createRole as (key: string, name: string) => Promise<ApiResponse<RoleResponse>>,
-        updateRole as (
-          key: string,
-          name: string,
-          permissions: string[],
-        ) => Promise<ApiResponse<RoleResponse>>,
-      );
+      await createBulkRoles(tenantRoles, existingRoles);
 
       setProgress('Creating relations between resources...');
       await processRelations(
@@ -178,24 +124,11 @@ export const useOpenapiProcessor = ({
       );
 
       setProgress('Creating role derivations and resource-specific roles...');
-      await processResourceRoles(
-        context,
-        parsedSpec.paths || {},
-        createResourceRole as (
-          resource: string,
-          role: string,
-          name: string,
-          permission: string | string[],
-        ) => Promise<ApiResponse<RoleResponse>>,
-        updateResourceRole as (
-          resource: string,
-          role: string,
-          permission: string | string[],
-        ) => Promise<ApiResponse<RoleResponse>>,
-      );
+      for (const role of resourceRoles) {
+        await applyResourceRole(role.resource, role.key, role.name, role.actions);
+      }
 
       await processDerivedRoles(
-        context,
         parsedSpec.paths || {},
         createDerivedRole as (
           derivedRoleData: DerivedRoleRequest,
@@ -290,16 +223,13 @@ export const useOpenapiProcessor = ({
     createDerivedRole,
     createRelation,
     createResource,
-    createResourceRole,
-    createRole,
+    createBulkRoles,
+    applyResourceRole,
     createUrlMappings,
     deleteUrlMappings,
-    getRole,
+    getExistingRoles,
     listResources,
-    listRoles,
     updateResource,
-    updateRole,
-    updateResourceRole,
   ]);
 
   return { processSpec };

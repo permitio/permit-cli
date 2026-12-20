@@ -2,11 +2,18 @@
  * Utility functions and types for OpenAPI processing
  */
 
+export interface RelationData {
+  subject_resource: string;
+  object_resource: string;
+  key?: string;
+  name?: string;
+}
+
 export interface Operation {
   'x-permit-action'?: string;
-  'x-permit-role'?: string;
+  'x-permit-role'?: string | string[];
   'x-permit-resource-role'?: string;
-  'x-permit-relation'?: Record<string, string>;
+  'x-permit-relation'?: RelationData;
   'x-permit-derived-role'?: {
     base_role: string;
     derived_role: string;
@@ -19,6 +26,7 @@ export interface Operation {
 // Define path item type with Permit extensions
 export interface PathItem {
   'x-permit-resource'?: string;
+  'x-permit-relation'?: RelationData;
   get?: Operation;
   post?: Operation;
   put?: Operation;
