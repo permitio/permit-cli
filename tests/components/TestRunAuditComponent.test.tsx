@@ -135,6 +135,13 @@ describe('audit replay', () => {
     expect(checks).toHaveLength(0);
   });
 
+  it('treats a repeated final page without a total as incomplete', async () => {
+    page = { data: [entry], page_count: 2 };
+    expect(await run()).toContain('Incomplete audit logs on page 2');
+    expect(process.exitCode).toBe(2);
+    expect(checks).toHaveLength(0);
+  });
+
   it('reports malformed records without sending them to the PDP', async () => {
     details = { ...entry, input: { ...input, user: null } };
     expect(await run()).toContain('Invalid audit');

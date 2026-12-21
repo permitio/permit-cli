@@ -84,12 +84,28 @@ describe('audit log pagination', () => {
     expect(result).toHaveLength(101);
   });
 
+  it('accepts a final empty page when there is no advertised count', async () => {
+    const data = Array.from({ length: 100 }, (_, index) => ({ id: String(index) }));
+    const { result } = await list([{ data }, { data: [] }]);
+    expect(result).toEqual(data);
+  });
+
   it('uses total_count even with short pages', async () => {
     const { result } = await list([
       { data: [first], total_count: 2 },
       { data: [second], total_count: 2 },
     ]);
     expect(result).toEqual([first, second]);
+  });
+
+  it.each([
+    { data: [first], page_count: 2 },
+    { data: [] },
+    { data: [second], page_count: 2, total_count: 2 },
+  ])('does not silently truncate replay when the final page changes', async finalPage => {
+    await expect(
+      list([{ data: [first], page_count: 2, total_count: 3 }, finalPage]),
+    ).rejects.toThrow(/Incomplete audit logs on page 2/u);
   });
 
   it('stops a cancelled run before posting details to the target', async () => {

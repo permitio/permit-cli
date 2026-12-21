@@ -112,17 +112,34 @@ export async function buildSnapshot(api: ExportClient['api'], models: string[], 
 
   const roles = new Map(roleList.map(role => [role.key, role]));
   const permissions = new Map<string, components['schemas']['ResourceRead']>();
+  const groups = new Map<string, string[]>();
   for (const resource of resources) {
     for (const [key, action] of Object.entries(resource.actions)) {
       permissions.set(`${resource.key}:${action.key ?? key}`, resource);
     }
+    for (const [group, actions] of Object.entries(resource.action_groups ?? {})) {
+      const name = `${resource.key}:${group}`;
+      const members = actions.map(action => `${resource.key}:${action}`);
+      for (const member of members) {
+        if (!permissions.has(member)) {
+          throw new Error(`Unknown action "${member}" in group "${name}".`);
+        }
+      }
+      groups.set(name, members);
+    }
   }
+  const expand = (permission: string) => groups.get(permission) ?? [permission];
+  const rolePermissions = new Map(
+    roleList.map(role => [role.key, new Set(role.permissions?.flatMap(expand))]),
+  );
   const byKey = new Map(sets.map(set => [set.key, set]));
-  const grants: Grant[] = rules.map(rule => {
-    const resource = permissions.get(rule.permission);
-    if (!resource) throw new Error(`Unknown permission "${rule.permission}".`);
-    return compileGrant(rule, byKey, roles, resource);
-  });
+  const grants = rules.flatMap(rule =>
+    expand(rule.permission).map(permission => {
+      const resource = permissions.get(permission);
+      if (!resource) throw new Error(`Unknown permission "${permission}".`);
+      return compileGrant({ ...rule, permission }, byKey, roles, resource);
+    }),
+  );
   const inherited = new Map<string, Set<string>>();
   const byPermission = new Map<string, Grant[]>();
   for (const grant of grants) {
@@ -136,7 +153,7 @@ export async function buildSnapshot(api: ExportClient['api'], models: string[], 
     const user = users.get(role) ?? makeUser(role);
     users.set(role, user);
     const assigned = role ? roleClosure(role, roles, inherited) : new Set<string>();
-    const direct = [...assigned].some(key => roles.get(key)?.permissions?.includes(permission));
+    const direct = [...assigned].some(key => rolePermissions.get(key)?.has(permission));
     const result =
       direct ||
       (byPermission.get(permission) ?? []).some(

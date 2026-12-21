@@ -101,7 +101,12 @@ function sample(condition: Condition, value: Scalar): Scalar {
 
 /** Build one matching request. Reject ambiguous references instead of guessing a result. */
 export function matchingValues(conditions: Condition[]): Values {
-  const assignments = new Map(conditions.map(condition => [condition.field, condition]));
+  const assignments = new Map<string, Condition[]>();
+  for (const condition of conditions) {
+    const predicates = assignments.get(condition.field);
+    if (predicates) predicates.push(condition);
+    else assignments.set(condition.field, [condition]);
+  }
   const values: Values = new Map();
   const visiting = new Set<string>();
   function resolve(field: string, fallback: Scalar): Scalar {
@@ -109,26 +114,24 @@ export function matchingValues(conditions: Condition[]): Values {
     if (existing !== undefined) return existing;
     if (visiting.has(field)) throw new Error(`Cyclic condition reference at "${field}".`);
     visiting.add(field);
-    const condition = assignments.get(field);
-    let result = fallback;
-    if (condition) {
+    const predicates = assignments.get(field) ?? [];
+    const candidates = predicates.flatMap(condition => {
       const { operator, operand } = condition;
-      let value: Scalar;
-      if (Array.isArray(operand)) value = operand[0]!;
-      else if (typeof operand === 'object') {
-        const numeric = operator !== 'equals' && operator !== 'not-equals';
-        value = resolve(operand.ref, numeric ? 1 : 'example');
-      } else value = operand;
-      result = sample(condition, value);
-    }
+      if (Array.isArray(operand)) return operand;
+      const numeric = operator !== 'equals' && operator !== 'not-equals';
+      const value =
+        typeof operand === 'object' ? resolve(operand.ref, numeric ? 1 : 'example') : operand;
+      return sample(condition, value);
+    });
     visiting.delete(field);
-    values.set(field, result);
-    return result;
-  }
-  for (const field of assignments.keys()) resolve(field, 'example');
-  if (!matches(conditions, values)) {
+    if (predicates.length === 0) candidates.push(fallback);
+    for (const candidate of candidates) {
+      values.set(field, candidate);
+      if (matches(predicates, values)) return candidate;
+    }
     throw new Error('Could not satisfy the combined conditions. Check overlapping predicates.');
   }
+  for (const field of assignments.keys()) resolve(field, 'example');
   return values;
 }
 

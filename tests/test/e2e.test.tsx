@@ -148,6 +148,46 @@ describe('permit test generate e2e', () => {
     expect(config.map(check => check.result)).toEqual([true, true]);
   });
 
+  it('honors direct and inherited group grants alongside ABAC grants', async () => {
+    setup({
+      resources: [{ ...resources[0], action_groups: { readers: ['read'] } }],
+      roles: [
+        { key: 'reader', permissions: ['Document:readers'] },
+        { key: 'editor', extends: ['reader'] },
+      ],
+      set_rules: [{ ...grant, user_set: '__autogen_editor', permission: 'Document:read' }],
+    });
+    generate({ models: ['RBAC', 'ABAC'] });
+    await vi.waitFor(() => expect(process.exitCode).toBe(0));
+    const { config, users } = JSON.parse(files.get('test.json')!);
+    expect(config).toHaveLength(8);
+    for (const user of users) {
+      const checks = config.filter(check => check.user === user.key);
+      const reads = checks.filter(check => check.action === 'read');
+      expect(reads).toHaveLength(user.roles.includes('editor') ? 3 : 1);
+      for (const check of reads) expect(check.result).toBe(user.roles.length > 0);
+      expect(checks).toContainEqual(expect.objectContaining({ action: 'edit', result: false }));
+    }
+    expect(writes).toEqual([]);
+  });
+
+  it('generates conditional checks for each concrete action in a group', async () => {
+    setup({
+      resources: [{ ...resources[0], action_groups: { all: ['read', 'edit'] } }],
+      set_rules: [{ ...grant, permission: 'Document:all' }],
+    });
+    generate({ models: ['ABAC'] });
+    await vi.waitFor(() => expect(process.exitCode).toBe(0));
+    const { config } = JSON.parse(files.get('test.json')!);
+    expect(config.map(check => [check.action, check.result])).toEqual([
+      ['read', true],
+      ['read', false],
+      ['edit', true],
+      ['edit', false],
+    ]);
+    expect(writes).toEqual([]);
+  });
+
   it('honors a second grant for the same action when a condition fails', async () => {
     setup({
       condition_sets: [
@@ -191,6 +231,13 @@ describe('permit test generate e2e', () => {
       match: 'Cyclic condition reference',
     },
     { metadata: { roles: [] }, match: 'No roles' },
+    {
+      metadata: {
+        resources: [{ ...resources[0], action_groups: { editors: ['missing'] } }],
+        roles: [{ key: 'reader', permissions: ['Document:editors'] }],
+      },
+      match: 'Unknown action',
+    },
     { metadata: { set_rules: [] }, match: 'No condition set rules' },
     { metadata: { set_rules: [{ ...grant, user_set: 'missing' }] }, match: 'Unresolved user set' },
     {

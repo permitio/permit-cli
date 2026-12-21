@@ -81,6 +81,8 @@ export async function createAuditClient(options: AuditOptions, connection: Conne
 
     const logs: z.infer<typeof pageSchema>['data'] = [];
     const seen = new Set<string>();
+    let expectedCount: number | undefined;
+    let expectedPages: number | undefined;
     for (let page = 1; ; page++) {
       signal.throwIfAborted();
       const { data, response } = await source.GET(logPath, {
@@ -103,11 +105,16 @@ export async function createAuditClient(options: AuditOptions, connection: Conne
           if (logs.length >= max) return logs;
         }
       }
+      // A later page must not silently shrink the comparison window.
       const total = pagination_count ?? total_count;
+      if (total !== undefined) expectedCount = Math.max(expectedCount ?? 0, total);
+      if (pages !== undefined) expectedPages = Math.max(expectedPages ?? 0, pages);
       let last = rows.length < pageSize;
-      if (pages !== undefined) last = page >= pages;
-      else if (total !== undefined) last = logs.length >= total;
-      if (last && (total === undefined || logs.length >= total)) return logs;
+      if (expectedPages !== undefined) last = page >= expectedPages;
+      else if (expectedCount !== undefined) last = logs.length >= expectedCount;
+      const complete = expectedCount === undefined || logs.length >= expectedCount;
+      const emptyEnd = rows.length === 0 && (page === 1 || expectedPages === undefined);
+      if (last && complete && (seen.size > previous || emptyEnd)) return logs;
       if (last || seen.size === previous) {
         throw new AuditError(`Incomplete audit logs on page ${page}. Narrow the time range.`);
       }

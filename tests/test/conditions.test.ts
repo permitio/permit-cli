@@ -39,6 +39,30 @@ describe('ABAC test generation', () => {
     expect(matches(conditions, counterexample(conditions, values))).toBe(false);
   });
 
+  it('combines all predicates on a field regardless of their order', () => {
+    const predicates = [
+      { 'user.department': { in: ['Sales', 'Finance'] } },
+      { 'user.department': { 'not-equals': 'Sales' } },
+    ];
+    for (const allOf of [predicates, predicates.toReversed()]) {
+      const conditions = parseConditions({ allOf });
+      const values = matchingValues(conditions);
+      expect(values.get('user.department')).toBe('Finance');
+      expect(matches(conditions, counterexample(conditions, values))).toBe(false);
+    }
+  });
+
+  it('rejects a cyclic reference even when a later predicate sets the same field', () => {
+    const conditions = parseConditions({
+      allOf: [
+        { 'user.department': { equals: { ref: 'resource.owner' } } },
+        { 'user.department': { equals: 'Finance' } },
+        { 'resource.owner': { equals: { ref: 'user.department' } } },
+      ],
+    });
+    expect(() => matchingValues(conditions)).toThrow('Cyclic');
+  });
+
   it.each([
     { conditions: { 'user.amount': { 'greater-than': 'five' } }, match: 'Unsupported operand' },
     { conditions: { 'resource.amount': {} }, match: 'Missing predicate' },
