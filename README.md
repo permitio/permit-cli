@@ -27,7 +27,7 @@ Designed with developer experience in mind, the CLI makes it easy to integrate *
 
 ## Installation
 
-The Permit CLI is now available via `npm` and requires [Node.js 22 or later](https://nodejs.org/en/download) to run.
+Permit CLI requires [Node.js 24 or later](https://nodejs.org/en/download).
 
 ```
 npm install -g @permitio/cli

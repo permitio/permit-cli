@@ -33,6 +33,7 @@ Published versions link to `@permitio/cli` on npm. Dates use UTC.
 
 ### Upgrade notes
 
+- Upgrade to Node.js 24 or later before installing this version of the CLI.
 - Remove `--local` from template commands. The hosted `permit policy create ai` command
   has been removed. Use `permit policy create simple` to define a policy interactively.
 - Replace `-ua`, `-ra`, `-userId` and `-cols` with `--user-attributes`, `--resource-attributes`,
@@ -83,7 +84,7 @@ Published versions link to `@permitio/cli` on npm. Dates use UTC.
 
 - Use pnpm, Oxlint, Oxfmt, strict TypeScript and Vitest. See the
   [contributor guide](CONTRIBUTING.md#local-development) for local checks.
-- GitHub Actions tests Node.js 22, 24 and 26. The release workflow verifies the package
+- GitHub Actions tests Node.js 24 and 26. The release workflow verifies the package
   archive and uses npm trusted publishing. Slack notifications link to release and security runs.
 
 ## [0.3.0] - 2026-09-29

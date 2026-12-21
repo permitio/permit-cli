@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import randomName from '@scaleway/random-name';
+import { randomName } from '@scaleway/random-name';
 import type { components } from '#src/lib/api/v1.js';
 import type { ExportClient } from '#src/lib/env/export/client.js';
 import {
