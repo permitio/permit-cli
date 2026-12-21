@@ -126,7 +126,7 @@ describe('literal policy data in Terraform exports', () => {
     expect(userSet).toContain(`permitio_user_attribute.${label}`);
     expect(resourceSet).toContain(`permitio_resource.${createSafeId('doc.v2')}.key`);
     expect(users.exportedKeys).toEqual(new Set(['User-Set']));
-    expect(resources.exportedKeys).toEqual(new Set(['Region']));
+    expect(resources.resourceLabels.get('Region')).toBe(createSafeId('doc.v2'));
     for (const hcl of [userSet, resourceSet]) {
       expect(hcl).toContain(`"string_contains": ${encoded}`);
       expect(hcl).toContain(`${encoded}: [`);
@@ -199,10 +199,23 @@ describe('literal policy data in Terraform exports', () => {
     const sets = new ResourceSetGenerator(permit, warnings);
     const hcl = await sets.generateHCL();
     expect(hcl).toContain(`parent_id   = permitio_resource_set.${createSafeId('top.level')}.id`);
-    expect(sets.exportedKeys).toEqual(new Set(['top.level', 'child']));
+    expect(new Set(sets.resourceLabels.keys())).toEqual(new Set(['top.level', 'child']));
     expect(warnings.getWarnings()).toEqual([
       'Cannot resolve the parent of set "orphan".',
       'Cannot resolve the resource of set "unresolved".',
+    ]);
+  });
+
+  it('rejects permissions targeting the omitted internal user resource', async () => {
+    const permit = getMockPermit();
+    const warnings = createWarningCollector();
+    permit.api.resources.list.mockResolvedValue([{ key: '__user', actions: { read: {} } }]);
+    permit.api.roles.list.mockResolvedValue([
+      { key: 'admin', name: 'Admin', permissions: ['__user:read'] },
+    ]);
+    await new RoleGenerator(permit, warnings).generateHCL();
+    expect(warnings.getWarnings()).toEqual([
+      'Unresolved permission "__user:read" for role "admin".',
     ]);
   });
 
@@ -212,6 +225,7 @@ describe('literal policy data in Terraform exports', () => {
     permit.api.resources.list.mockResolvedValue([
       { key: 'doc', roles: { custom: { key: 'custom', extends: ['admin'] } } },
     ]);
+    permit.api.roles.list.mockResolvedValue([{ key: 'admin', name: 'Administrator' }]);
     const roles = await new RoleGenerator(permit, warnings).generateHCL();
     expect(roles).not.toContain('permitio_role.admin');
     expect(warnings.getWarnings()).toEqual([

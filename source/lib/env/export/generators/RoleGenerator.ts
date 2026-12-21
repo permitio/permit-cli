@@ -35,17 +35,32 @@ export class RoleGenerator implements HCLGenerator {
     this.groups = groups;
   }
 
-  private dependencies(role: Role, resources: ReadonlySet<string>, resource?: string): string[] {
+  private dependencies(
+    role: Role,
+    resources: ReadonlyMap<string, components['schemas']['ResourceRead']>,
+    resource?: string,
+  ): string[] {
     const dependencies = new Set<string>();
     if (resource) dependencies.add(`permitio_resource.${createSafeId(resource)}`);
     for (const permission of role.permissions ?? []) {
       const qualified =
         resource && !permission.includes(':') ? `${resource}:${permission}` : permission;
-      const [target] = qualified.split(':');
-      if (target && resources.has(target)) {
-        dependencies.add(`permitio_resource.${createSafeId(target)}`);
-      }
+      const [target, action, extra] = qualified.split(':');
+      const definition = target && resources.get(target);
       const group = this.groups.get(qualified);
+      if (
+        !definition ||
+        !action ||
+        extra !== undefined ||
+        (resource && resource !== target) ||
+        (!group && !Object.hasOwn(definition.actions ?? {}, action))
+      ) {
+        this.warningCollector.addWarning(
+          `Unresolved permission "${qualified}" for role "${role.key}".`,
+        );
+        continue;
+      }
+      dependencies.add(`permitio_resource.${createSafeId(definition.key)}`);
       if (group) dependencies.add(group);
     }
     for (const parent of role.extends ?? []) {
@@ -66,11 +81,12 @@ export class RoleGenerator implements HCLGenerator {
     this.roleIdMap.clear();
     this.globalPermissions.clear();
     try {
-      const [globals, resources] = await Promise.all([
+      const [globals, all] = await Promise.all([
         this.permit.api.roles.list(),
         this.permit.api.resources.list(),
       ]);
-      const resourceKeys = new Set(resources.map(resource => resource.key));
+      const resources = all.filter(resource => resource.key !== '__user');
+      const byKey = new Map(resources.map(resource => [resource.key, resource]));
       const scoped = resources.flatMap(resource =>
         Object.entries(resource.roles ?? {}).map(([key, role]) => ({
           resource: resource.key,
@@ -102,7 +118,7 @@ export class RoleGenerator implements HCLGenerator {
           definition: role,
           label: this.roleIdMap.get(`${resource}:${key}`)!,
           resource: createSafeId(resource),
-          dependencies: this.dependencies(role, resourceKeys, resource),
+          dependencies: this.dependencies(role, byKey, resource),
         });
       }
       for (const role of globals) {
@@ -111,7 +127,7 @@ export class RoleGenerator implements HCLGenerator {
           name: role.name || role.key,
           definition: role,
           label: this.roleIdMap.get(role.key)!,
-          dependencies: this.dependencies(role, resourceKeys),
+          dependencies: this.dependencies(role, byKey),
         });
       }
       return roles.length > 0 ? `\n# Roles\n${this.template({ roles })}` : '';

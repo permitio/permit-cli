@@ -20,8 +20,11 @@ async function read<T>(request: RequestResult<T>): Promise<T> {
   return data;
 }
 
-async function list<T>(getPage: (query: Page) => RequestResult<PageResult<T>>): Promise<T[]> {
+async function list<T extends { id: string; key: string }>(
+  getPage: (query: Page) => RequestResult<PageResult<T>>,
+): Promise<T[]> {
   const items: T[] = [];
+  const seen = new Set<string>();
   const perPage = 100;
   let total: number | undefined;
   let previous: T[] | undefined;
@@ -41,6 +44,17 @@ async function list<T>(getPage: (query: Page) => RequestResult<PageResult<T>>): 
     if (previous && isDeepStrictEqual(previous, rows)) {
       throw new Error('Repeated page in Permit export response. Check pagination and retry.');
     }
+    // Some rule responses have no ID and use keys shared by derived grants.
+    // Leave same-page key conflicts to the generator with the full grant context.
+    const pageIds = new Set<string>();
+    for (const row of rows) {
+      const identity = row.id || row.key;
+      if (identity && (seen.has(identity) || (row.id && pageIds.has(row.id)))) {
+        throw new Error('Repeated record in Permit export response. Retry the export.');
+      }
+      if (identity) pageIds.add(identity);
+    }
+    for (const identity of pageIds) seen.add(identity);
     previous = rows;
     total = count;
     items.push(...rows);
@@ -72,10 +86,18 @@ export function createExportClient(
   const roles = `${schema}/roles`;
   const sets = `${schema}/condition_sets`;
   const rules = '/v2/facts/{proj_id}/{env_id}/set_rules';
+  // Multiple generators use the same declarations. Bind each list to this export only.
+  const loadResources = () => list(query => client.GET(resources, { params: { path, query } }));
+  const loadSets = () => list(query => client.GET(sets, { params: { path, query } }));
+  let resourceSnapshot: ReturnType<typeof loadResources> | undefined;
+  let setSnapshot: ReturnType<typeof loadSets> | undefined;
   return {
     api: {
       resources: {
-        list: () => list(query => client.GET(resources, { params: { path, query } })),
+        list: () => {
+          resourceSnapshot ??= loadResources();
+          return resourceSnapshot;
+        },
         get: (resourceKey: string) =>
           read(
             client.GET(`${resources}/{resource_id}`, {
@@ -111,7 +133,10 @@ export function createExportClient(
           ),
       },
       conditionSets: {
-        list: () => list(query => client.GET(sets, { params: { path, query } })),
+        list: () => {
+          setSnapshot ??= loadSets();
+          return setSnapshot;
+        },
       },
       conditionSetRules: {
         list: () => list(query => client.GET(rules, { params: { path, query } })),

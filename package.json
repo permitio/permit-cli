@@ -38,7 +38,6 @@
     "clipboardy": "4.0.0",
     "fuse.js": "7.5.0",
     "handlebars": "4.7.10",
-    "he": "1.2.0",
     "ink": "8.0.0",
     "ink-gradient": "4.0.1",
     "ink-select-input": "6.2.0",
@@ -54,7 +53,6 @@
   "devDependencies": {
     "@j178/prek": "0.6.1",
     "@types/cli-table": "0.3.4",
-    "@types/he": "1.2.3",
     "@types/node": "22.20.8",
     "@types/react": "19.3.3",
     "@vitest/coverage-v8": "5.1.2",

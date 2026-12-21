@@ -39,6 +39,13 @@ export class ActionGroupGenerator implements HCLGenerator {
             throw new Error(`Missing action "${action}" for action group "${key}".`);
           }
         }
+        const snapshot = new Set(resource.action_groups[group.key]);
+        if (
+          group.actions.length !== snapshot.size ||
+          group.actions.some(a => !snapshot.delete(a))
+        ) {
+          throw new Error(`Action group "${key}" changed during export. Retry the export.`);
+        }
         const label = createSafeId(resourceKey, group.key);
         this.dependencies.set(key, `permitio_resource_action_group.${label}`);
         groups.push({ label, resource: createSafeId(resourceKey), group });

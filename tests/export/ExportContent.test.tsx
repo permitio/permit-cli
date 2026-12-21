@@ -4,13 +4,13 @@ import React from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import { ExportContent } from '#src/components/export/ExportContent.js';
 import { mockResources, mockValidateApiKeyScope } from '#tests/export/mocks/permit.js';
-import { mockUseAuth } from '#tests/export/mocks/hooks';
+import { mockUseAuth } from '#tests/export/mocks/hooks.js';
 
-vi.mock('#src/hooks/useApiKeyApi', () => ({
+vi.mock('#src/hooks/useApiKeyApi.js', () => ({
   useApiKeyApi: () => ({ validateApiKeyScope: mockValidateApiKeyScope }),
 }));
 
-vi.mock('#src/components/AuthProvider', () => ({
+vi.mock('#src/components/AuthProvider.js', () => ({
   useAuth: () => mockUseAuth(),
 }));
 
@@ -129,7 +129,30 @@ describe('ExportContent', () => {
     expect(hcl).not.toContain('__autogen_');
   });
 
+  it.each(['document:archive', 'missing:read'])(
+    'blocks file output when a role grants an unresolved permission %s',
+    async permission => {
+      const write = vi.spyOn(fs, 'writeFile').mockResolvedValue();
+      vi.stubGlobal('fetch', (request: Request) => {
+        const [, path] = new URL(request.url).pathname.split('/env-123/');
+        if (path === 'resources') return Response.json([{ ...mockResources[0], id: 'doc' }]);
+        if (path === 'resources/__user') return Response.json({ key: '__user' });
+        if (path === 'roles') {
+          return Response.json([{ key: 'member', name: 'Member', permissions: [permission] }]);
+        }
+        return Response.json([]);
+      });
+      const { lastFrame } = render(
+        <ExportContent options={{ key: 'test-key', file: 'policy.tf' }} />,
+      );
+      await vi.waitFor(() => expect(process.exitCode).toBe(1));
+      expect(lastFrame()).toContain(permission);
+      expect(write).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([
+    ['changed group', 'changed'],
     ['missing group', 'editors'],
     ['failed group request', 'HTTP 403'],
     ['missing set', 'missing'],
@@ -150,6 +173,7 @@ describe('ExportContent', () => {
       if (pathname.endsWith('/action_groups')) {
         if (failure === 'failed group request') return Response.json({}, { status: 403 });
         const group = { key: 'editors', name: 'Editors', actions: ['read'] };
+        if (failure === 'changed group') return Response.json([{ ...group, actions: [] }]);
         if (failure === 'duplicate group') return Response.json([group, group]);
         if (failure === 'missing action') {
           return Response.json([{ ...group, actions: ['archive'] }]);

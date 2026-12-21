@@ -209,9 +209,6 @@ importers:
       handlebars:
         specifier: 4.7.10
         version: 4.7.10
-      he:
-        specifier: 1.2.0
-        version: 1.2.0
       ink:
         specifier: 8.0.0
         version: 8.0.0(@types/react@19.3.3)(react@19.3.1)
@@ -252,9 +249,6 @@ importers:
       '@types/cli-table':
         specifier: 0.3.4
         version: 0.3.4
-      '@types/he':
-        specifier: 1.2.3
-        version: 1.2.3
       '@types/node':
         specifier: 22.20.8
         version: 22.20.8
@@ -832,9 +826,6 @@ packages:
   '@types/gradient-string@1.1.6':
     resolution: {integrity: sha512-LkaYxluY4G5wR1M4AKQUal2q61Di1yVVCw42ImFTuaIoQVgmV0WP1xUaLB8zwb47mp82vWTpePI9JmrjEnJ7nQ==}
 
-  '@types/he@1.2.3':
-    resolution: {integrity: sha512-q67/qwlxblDzEDvzHhVkwc1gzVWxaNxeyHUBF4xElrvjL11O+Ytze+1fGpBHlr/H9myiBUaUXNnNPmBHxxfAcA==}
-
   '@types/json-schema@7.0.15':
     resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
 
@@ -1270,10 +1261,6 @@ packages:
   handlebars@4.7.10:
     resolution: {integrity: sha512-P5VJMVM7qgBn6vjXMw8WG9uVI+ncf2pi72j4de4yz5ZULLj2RGqLYaKOYGsgyrViQ0tePOVlN1tDCCXXtFqXKg==}
     engines: {node: '>=0.4.7'}
-    hasBin: true
-
-  he@1.2.0:
-    resolution: {integrity: sha512-F/1DnUGPopORZi0ni+CvrCgHQ5FyEAHRLSApuYWMmrbSwoN2Mn/7k+Gl38gJnR7yyDZk6WLXwiGod1JOWNDKGw==}
     hasBin: true
 
   hosted-git-info@7.0.2:
@@ -2373,8 +2360,6 @@ snapshots:
     dependencies:
       '@types/tinycolor2': 1.4.6
 
-  '@types/he@1.2.3': {}
-
   '@types/json-schema@7.0.15': {}
 
   '@types/node@22.20.8':
@@ -2694,8 +2679,6 @@ snapshots:
       wordwrap: 1.0.0
     optionalDependencies:
       uglify-js: 3.19.3
-
-  he@1.2.0: {}
 
   hosted-git-info@7.0.2:
     dependencies:

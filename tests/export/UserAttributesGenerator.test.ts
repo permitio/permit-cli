@@ -103,6 +103,22 @@ describe('UserAttributesGenerator', () => {
     expect(hcl).not.toContain('Built in attribute for email');
   });
 
+  it('keeps custom name fields and descriptions mentioning built-in attributes', async () => {
+    mockPermit.api.resources.get.mockResolvedValueOnce({
+      attributes: {
+        key: { type: 'string' },
+        roles: { type: 'array' },
+        email: { type: 'string' },
+        first_name: { type: 'string' },
+        last_name: { type: 'string' },
+        contact: { type: 'string', description: 'Overrides the built-in attribute' },
+      },
+    });
+    const hcl = await generator.generateHCL();
+    expect(hcl.match(/resource "permitio_user_attribute"/gu)).toHaveLength(3);
+    expect(generator.exportedKeys).toEqual(new Set(['first_name', 'last_name', 'contact']));
+  });
+
   it('handles API errors', async () => {
     mockPermit.api.resources.get.mockRejectedValueOnce(new Error('API Error'));
 

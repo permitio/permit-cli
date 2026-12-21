@@ -1,4 +1,3 @@
-import he from 'he';
 import type { ExportClient } from '#src/lib/env/export/client.js';
 import type { HCLGenerator, WarningCollector } from '#src/lib/env/export/types.js';
 import { createSafeId, hclTemplate } from '#src/lib/env/export/utils.js';
@@ -54,9 +53,9 @@ export class RelationGenerator implements HCLGenerator {
             this.relationIdMap.set(lookup, label);
             relations.push({
               label,
-              name: row.name ? he.decode(row.name) : row.key,
+              name: row.name || row.key,
               key: row.key,
-              description: he.decode(row.description ?? ''),
+              description: row.description ?? '',
               subject: createSafeId(subject),
               object: createSafeId(object),
             });

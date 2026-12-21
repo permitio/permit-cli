@@ -2,7 +2,7 @@ import type { ExportClient } from '#src/lib/env/export/client.js';
 import type { HCLGenerator, WarningCollector } from '#src/lib/env/export/types.js';
 import { createSafeId, hclTemplate } from '#src/lib/env/export/utils.js';
 
-const BUILTIN_USER_ATTRIBUTES = ['key', 'roles', 'email', 'first_name', 'last_name'];
+const BUILTIN_USER_ATTRIBUTES = ['key', 'roles', 'email'];
 
 interface UserAttributeData {
   label: string;
@@ -39,11 +39,7 @@ export class UserAttributesGenerator implements HCLGenerator {
     try {
       const user = await this.permit.api.resources.get('__user');
       const attributes = Object.entries(user.attributes ?? {})
-        .filter(
-          ([key, attr]) =>
-            !BUILTIN_USER_ATTRIBUTES.includes(key) &&
-            !/built[ -]in attribute/iu.test(attr.description ?? ''),
-        )
+        .filter(([key]) => !BUILTIN_USER_ATTRIBUTES.includes(key))
         .map(([key, attr]) => ({
           label: createSafeId(`user_${key}`),
           key,

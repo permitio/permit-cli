@@ -7,7 +7,7 @@ type ResourceSetData = ExportedSet & { resource: string };
 
 export class ResourceSetGenerator implements HCLGenerator {
   name = 'resource sets';
-  readonly exportedKeys = new Set<string>();
+  readonly resourceLabels = new Map<string, string>();
   private readonly template = hclTemplate<{ sets: ResourceSetData[] }>('resource-set.hcl');
 
   constructor(
@@ -16,7 +16,7 @@ export class ResourceSetGenerator implements HCLGenerator {
   ) {}
 
   async generateHCL(): Promise<string> {
-    this.exportedKeys.clear();
+    this.resourceLabels.clear();
     try {
       const all = await this.permit.api.conditionSets.list();
       const candidates = conditionSets(all, 'resourceset', this.warningCollector);
@@ -42,7 +42,7 @@ export class ResourceSetGenerator implements HCLGenerator {
       }
       if (sets.length === 0) return '';
       const rendered = this.template({ sets });
-      for (const set of sets) this.exportedKeys.add(set.key);
+      for (const set of sets) this.resourceLabels.set(set.key, set.resource);
       return `\n# Resource Sets\n${rendered}`;
     } catch (error) {
       this.warningCollector.addWarning(`Failed to export resource sets: ${error}`);

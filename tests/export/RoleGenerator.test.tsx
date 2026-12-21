@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RoleGenerator } from '#src/lib/env/export/generators/RoleGenerator.js';
-import { createWarningCollector } from '#src/lib/env/export/utils';
+import { createWarningCollector } from '#src/lib/env/export/utils.js';
 
 // Define an interface for the Permit client
 interface PermitClient {
@@ -223,7 +223,10 @@ describe('RoleGenerator', () => {
 
   it('handles resource dependencies in permissions correctly', async () => {
     const permissionsMockPermit = createMockPermit({
-      resources: [{ key: 'document' }, { key: 'folder' }],
+      resources: [
+        { key: 'document', actions: { read: { name: 'Read' } } },
+        { key: 'folder', actions: { write: { name: 'Write' } } },
+      ],
       roles: [
         {
           key: 'multi_resource_role',
@@ -233,10 +236,12 @@ describe('RoleGenerator', () => {
       ],
     });
 
-    const generator = new RoleGenerator(permissionsMockPermit, createWarningCollector());
+    const warnings = createWarningCollector();
+    const generator = new RoleGenerator(permissionsMockPermit, warnings);
 
     const hcl = await generator.generateHCL();
 
+    expect(warnings.getWarnings()).toEqual([]);
     // Check for role with multi-resource permissions
     expect(hcl).toContain('resource "permitio_role" "multi_resource_role"');
     expect(hcl).toContain('permissions = ["document:read", "folder:write"]');

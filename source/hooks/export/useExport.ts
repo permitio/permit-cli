@@ -72,7 +72,7 @@ ${generateProviderBlock()}`;
     setState(prev => ({ ...prev, status: 'Exporting condition set rules...' }));
     const conditionSetGenerator = new ConditionSetGenerator(permit, {
       userSets: userSetGenerator.exportedKeys,
-      resourceSets: resourceSetGenerator.exportedKeys,
+      resourceSetLabels: resourceSetGenerator.resourceLabels,
       resources: resourceGenerator.exportedResources,
       roleIds: roleGenerator.getRoleIdMap(),
       globalPermissions: roleGenerator.globalPermissions,

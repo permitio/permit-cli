@@ -20,8 +20,11 @@ function generate(rules: (typeof grant & { key?: string })[]) {
   const client = createExportClient('test-key', scope);
   return new ConditionSetGenerator(client, {
     userSets: new Set(['staff', 'staff-east', 'staff_east']),
-    resourceSets: new Set([resourceSet]),
-    resources: new Map([['change', {}]]),
+    resourceSetLabels: new Map([[resourceSet, 'change']]),
+    resources: new Map([
+      ['change', { actions: { make: {}, read: {}, [`\${name}`]: {} } }],
+      ['other', { actions: { make: {} } }],
+    ]),
     roleIds: new Map([['member', 'global_member']]),
     globalPermissions: new Map([['member', ['change:read']]]),
   }).generateHCL();
@@ -77,6 +80,13 @@ describe('Condition set grants', () => {
   ])('rejects unresolved references instead of writing partial grants %o', async missing => {
     await expect(generate([{ ...grant, ...missing }])).rejects.toThrow(/missing.*change:make/u);
   });
+
+  it.each(['change:archive', 'other:make'])(
+    'rejects a permission that does not belong to the resource set, %s',
+    async permission => {
+      await expect(generate([{ ...grant, permission }])).rejects.toThrow(permission);
+    },
+  );
 
   it('preserves rule keys and rejects conflicting declarations', async () => {
     const rule = { ...grant, key: 'member_in_region' };

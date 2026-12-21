@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createExportClient } from '#src/lib/env/export/client.js';
-import { RelationGenerator } from '#src/lib/env/export/generators/RelationGenerator';
-import type { WarningCollector } from '#src/lib/env/export/types';
+import { RelationGenerator } from '#src/lib/env/export/generators/RelationGenerator.js';
+import type { WarningCollector } from '#src/lib/env/export/types.js';
 
 describe('RelationGenerator', () => {
   let warningCollector: WarningCollector;
@@ -166,7 +166,7 @@ describe('RelationGenerator', () => {
     expect(result).toContain('permitio_relation');
   });
 
-  it('handles HTML entities in relation names and descriptions', async () => {
+  it('preserves literal HTML entities in relation names and descriptions', async () => {
     // Setup resources
     mockPermit.api.resources.list.mockResolvedValue([
       { key: 'document', name: 'Document' },
@@ -187,7 +187,8 @@ describe('RelationGenerator', () => {
     const generator = new RelationGenerator(mockPermit, warningCollector);
     const result = await generator.generateHCL();
 
-    expect(result).toContain('Owner & Creator');
+    expect(result).toContain('Owner &amp; Creator');
+    expect(result).toContain('Document &lt;owner&gt;');
 
     expect(result).toContain('resource "permitio_relation"');
     expect(result).toContain('key              = "owner"');

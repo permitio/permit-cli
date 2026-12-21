@@ -43,6 +43,64 @@ describe('Terraform export reads', () => {
     }
   });
 
+  it('reuses one schema snapshot per export, then refreshes it for the next export', async () => {
+    const resource = { id: 'doc', key: 'document', actions: { read: { name: 'Read' } } };
+    const set = { id: 'draft', key: 'drafts', type: 'resourceset', resource_id: 'doc' };
+    let deleted = false;
+    vi.stubGlobal('fetch', (request: Request) => {
+      const { pathname } = new URL(request.url);
+      const data = pathname.endsWith('/resources') ? [resource] : [set];
+      return Response.json(deleted ? [] : data);
+    });
+    const { api } = createExportClient('test-key', scope);
+    await api.resources.list();
+    await api.conditionSets.list();
+    deleted = true;
+    await expect(api.resources.list()).resolves.toEqual([resource]);
+    await expect(api.conditionSets.list()).resolves.toEqual([set]);
+    const next = createExportClient('test-key', scope);
+    await expect(next.api.resources.list()).resolves.toEqual([]);
+    await expect(next.api.conditionSets.list()).resolves.toEqual([]);
+  });
+
+  it('rejects overlapping pages even when the row count matches the reported total', async () => {
+    const doc = { id: 'doc', key: 'document', name: 'Document' };
+    const first = [{ id: 'owner', key: 'owner' }, doc];
+    const second = [
+      { ...doc, name: 'Renamed' },
+      { id: 'folder', key: 'folder' },
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ data: first, total_count: 4 }))
+        .mockResolvedValueOnce(Response.json({ data: second, total_count: 4 })),
+    );
+    const { api } = createExportClient('test-key', scope);
+    await expect(api.resources.list()).rejects.toThrow('Repeated');
+  });
+
+  it('rejects duplicate records inside a single page', async () => {
+    const doc = { id: 'doc', key: 'document' };
+    vi.stubGlobal('fetch', () => Response.json({ data: [doc, doc], total_count: 2 }));
+    const { api } = createExportClient('test-key', scope);
+    await expect(api.resources.list()).rejects.toThrow('Repeated record');
+  });
+
+  it('rejects a repeated key in an array continuation page without ids', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, index) => ({ key: String(index) }));
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(firstPage))
+        .mockResolvedValueOnce(Response.json([{ key: '99' }, { key: '100' }])),
+    );
+    const { api } = createExportClient('test-key', scope);
+    await expect(api.resources.list()).rejects.toThrow('Repeated');
+  });
+
   it('reads subsequent pages after a full array response', async () => {
     const firstPage = Array.from({ length: 100 }, (_, index) => ({ key: String(index) }));
     const fetchPage = vi

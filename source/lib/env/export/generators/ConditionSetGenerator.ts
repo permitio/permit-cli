@@ -4,8 +4,8 @@ import { createSafeId, hclTemplate } from '#src/lib/env/export/utils.js';
 
 interface RuleReferences {
   userSets: ReadonlySet<string>;
-  resourceSets: ReadonlySet<string>;
-  resources: ReadonlyMap<string, unknown>;
+  resourceSetLabels: ReadonlyMap<string, string>;
+  resources: ReadonlyMap<string, { actions: Record<string, unknown> }>;
   roleIds: ReadonlyMap<string, string>;
   globalPermissions: ReadonlyMap<string, readonly string[]>;
 }
@@ -33,7 +33,7 @@ export class ConditionSetGenerator implements HCLGenerator {
   ) {}
 
   async generateHCL(): Promise<string> {
-    const { userSets, resourceSets, resources, roleIds, globalPermissions } = this.references;
+    const { userSets, resourceSetLabels, resources, roleIds, globalPermissions } = this.references;
     const rules = new Map<string, Rule>();
     for (const grant of await this.permit.api.conditionSetRules.list()) {
       const { user_set: user, resource_set: resource, permission } = grant;
@@ -46,8 +46,23 @@ export class ConditionSetGenerator implements HCLGenerator {
       if (isRole ? !roleId || !globalPermissions.has(role) : !userSets.has(user)) {
         throw new Error(`Unresolved user set or role "${user}" for "${permission}".`);
       }
-      if (isResource ? !resources.has(resourceKey) : !resourceSets.has(resourceKey)) {
+      if (isResource ? !resources.has(resourceKey) : !resourceSetLabels.has(resourceKey)) {
         throw new Error(`Unresolved resource set or resource "${resource}" for "${permission}".`);
+      }
+
+      const [owner, action, extra] = permission.split(':');
+      const targetLabel = isResource
+        ? createSafeId(resourceKey)
+        : resourceSetLabels.get(resourceKey);
+      const definition = owner && resources.get(owner);
+      if (
+        !definition ||
+        !action ||
+        extra !== undefined ||
+        createSafeId(owner) !== targetLabel ||
+        !Object.hasOwn(definition.actions, action)
+      ) {
+        throw new Error(`Unresolved permission "${permission}" for resource set "${resource}".`);
       }
 
       // A direct RBAC grant may also appear as a rule between two generated sets.
