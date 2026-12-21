@@ -30,7 +30,7 @@
     "update-types": "pnpm --dir scripts/codegen generate"
   },
   "dependencies": {
-    "@apidevtools/swagger-parser": "10.1.1",
+    "@apidevtools/swagger-parser": "13.1.0",
     "@inkjs/ui": "2.0.0",
     "@scaleway/random-name": "5.1.1",
     "chalk": "6.0.1",
