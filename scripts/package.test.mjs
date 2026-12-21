@@ -1,6 +1,16 @@
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { checkPackageFiles, releaseVersion } from './package.mjs';
@@ -32,6 +42,53 @@ it('rejects stale commands and missing assets in a release archive', () => {
   paths.delete('dist/lib/env/template/definitions/blog-access.js');
   expect(() => checkPackageFiles(paths)).toThrow('blog-access.js');
 });
+
+it('uses the packed CLI metadata when run inside another project', () => {
+  const root = mkdtempSync(join(tmpdir(), 'permit-package-'));
+  try {
+    const build = join(root, 'build');
+    const project = join(root, 'consumer');
+    const installed = join(project, 'node_modules', '@permitio', 'cli');
+    mkdirSync(build);
+    mkdirSync(installed, { recursive: true });
+    for (const file of ['package.json', 'README.md', 'LICENSE', 'source', 'dist']) {
+      cpSync(file, join(build, file), { recursive: true });
+    }
+    execFileSync(process.execPath, [resolve('scripts/package.mjs')], {
+      cwd: build,
+      env: {
+        PATH: process.env.PATH,
+        HOME: root,
+        npm_config_offline: 'true',
+        npm_config_update_notifier: 'false',
+        RELEASE_TAG: 'v1.2.3',
+        PRERELEASE: 'false',
+      },
+    });
+    execFileSync('tar', ['-xzf', join(build, 'cli.tgz'), '--strip-components=1'], {
+      cwd: installed,
+    });
+    symlinkSync(resolve('node_modules'), join(installed, 'node_modules'), 'junction');
+    const consumer = { name: 'consumer', version: '9.8.7', description: 'Unrelated project' };
+    writeFileSync(join(project, 'package.json'), JSON.stringify(consumer));
+    const manifest = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'));
+    expect(manifest.version).toBe('1.2.3');
+    const run = flag =>
+      execFileSync(process.execPath, [join(installed, manifest.bin.permit), flag], {
+        cwd: project,
+        encoding: 'utf8',
+        env: { PERMIT_REGION: 'us' },
+      });
+
+    const output = run('--help').replaceAll(/\s+/gu, ' ');
+    expect.soft(output).toContain(manifest.description);
+    expect.soft(output).not.toContain(consumer.description);
+    expect(run('--version').trim()).toBe(manifest.version);
+    expect(run('-v').trim()).toBe(manifest.version);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 15_000);
 
 it('requires every PR job in the CI result', () => {
   const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8'));

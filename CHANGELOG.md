@@ -4,6 +4,8 @@
 
 ### Changes for CLI users
 
+- `permit --version` and `permit --help` report the installed CLI’s version and description
+  even when you run them from inside another Node.js project.
 - `permit env template apply` and `permit init` use Permit APIs to create missing policy
   objects. Remove `--local` from scripts. No Terraform installation is required. List the
   eight bundled templates offline with `permit env template list` without an API key.
