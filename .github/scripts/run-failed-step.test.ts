@@ -113,6 +113,7 @@ for (const job of JOBS) {
         const { status, payloads, lines } = await runStep(job, { ...env, [job.value]: value });
         assert.equal(status, 0, lines.join('\n'));
         const detail = sectionText(payloads);
+        assert.ok(detail.endsWith(`${job.subject} failed.`));
         assert.ok(!detail.includes(TRUNCATED));
         assert.doesNotMatch(detail, /[\p{Cc}\u202E<>*`_~]|[^@]\u200B/u);
         if (value.startsWith(SPECIAL)) {
@@ -159,13 +160,18 @@ for (const job of JOBS) {
       });
     }
 
-    it('fails without printing the secret when curl reports a refusal', async () => {
-      const { status, lines, urls } = await runStep(job, { ...env, CURL_EXIT: '22' });
-      assert.equal(status, 1);
-      assert.deepEqual(urls, [WEBHOOK]);
-      assert.match(lines[0] ?? '', /^::error title=Slack post failed::Slack did not take/u);
-      assert.ok(!lines.join('\n').includes(WEBHOOK));
-    });
+    for (const [reason, response] of [
+      ['a refusal', { CURL_EXIT: '22' }],
+      ['a redirect', { CURL_STATUS: '302' }],
+    ] as const) {
+      it(`fails without printing the secret on ${reason}`, async () => {
+        const { status, lines, urls } = await runStep(job, { ...env, ...response });
+        assert.equal(status, 1);
+        assert.deepEqual(urls, [WEBHOOK]);
+        assert.match(lines[0] ?? '', /^::error title=Slack post failed::Slack did not take/u);
+        assert.ok(!lines.join('\n').includes(WEBHOOK));
+      });
+    }
   });
 }
 

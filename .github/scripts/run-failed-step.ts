@@ -36,13 +36,15 @@ const RUNNER_VARIABLES = [
   'GITHUB_EVENT_NAME',
 ] as const;
 
-// Capture the request locally and let tests simulate a rejected post with CURL_EXIT.
+// Simulate the HTTP status and process exit independently, as curl --fail accepts redirects.
 const FAKE_CURL = `#!/usr/bin/env bash
 set -euo pipefail
 previous=""
 for arg in "$@"; do
   if [[ \${previous} == --data-binary ]]; then
     cp "\${arg#@}" "\${CAPTURE_DIR}/payload.json"
+  elif [[ \${previous} == --write-out && \${arg} == '%{http_code}' ]]; then
+    printf '%s' "\${CURL_STATUS}"
   fi
   previous=\${arg}
 done
@@ -170,6 +172,7 @@ export function runFailedStep(posting: PostingJob): (io: Io) => Promise<number> 
         RUNNER_TEMP: dir,
         CAPTURE_DIR: dir,
         CURL_EXIT: io.env['CURL_EXIT'] ?? '0',
+        CURL_STATUS: io.env['CURL_STATUS'] ?? '200',
       };
       for (const name of RUNNER_VARIABLES) {
         env[name] = io.env[name] ?? '';
