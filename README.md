@@ -113,9 +113,9 @@ Below is a categorized overview of all available Permit CLI commands:
 
   - [`permit pdp check-url`](#permit-pdp-check-url) - Check if a user has permission to access a specific URL. The command verifies URL-based permissions against the PDP using the Permit.io URL authorization API.
 
-- [OpenAPI -x Extensions for Policy Configuration](#openapi--x-permit-extensions-for-policy-configuration)
+- [OpenAPI extensions for policy configuration](#openapi-extensions)
 
-  - [`permit env apply openapi`](#permit-env-apply-openapi) - Create a full policy schema in Permit by reading an OpenAPI spec file and using `-x-permit` extensions, enabling the use of OpenAPI schema as a source of authorization policy configuration.
+  - [`permit env apply openapi`](#permit-env-apply-openapi) - Apply policy from an OpenAPI spec.
   - [`permit env apply trino`](#permit-env-apply-trino) - Create a full policy schema in Permit by introspecting a Trino cluster's database schema, including catalogs, schemas, tables, and columns.
 
 ### [Custom Rego (OPA) and GitOps](#custom-rego-opa-and-gitops-1)
@@ -235,9 +235,9 @@ Use this command to perform an authorization check against the PDP. The command 
 **Arguments (Optional):**
 
 - `--tenant <string>` - the tenant to check the authorization for (`default: default`)
-- `--pdpurl <string>` - the PDP URL to check the authorization against (`default: http://localhost:7676`)
-- `--user-attributes` - additional user attributes to enrich the authorization check in the format: `key1=value1,key2=value2`
-- `-resource-attributes` - additional resource attributes to enrich the authorization check in the format `key1=value1,key2=value2`
+- `--pdpurl <string>` selects the PDP. The default is the Permit Cloud PDP.
+- `--user-attributes` supplies user attributes, such as `department:sales,level:3`.
+- `--resource-attributes` supplies resource attributes, such as `archived:false,region:west`.
 
 **Example:**
 
@@ -338,7 +338,9 @@ relationships. The same options apply to `env copy --data-migration`.
   strategy also applies to the policy copy.
 
 The CLI reads paginated data from both environments into memory and checks the target schema
-and conflicts before writing data. It skips identical records and keeps target-only data.
+and conflicts before writing data. Resolve any email address shared by different user keys
+before migrating, even with `--conflict-strategy overwrite`. The CLI skips identical records
+and keeps target-only data.
 A failed write blocks records that depend on it. The command reports counts and exits with
 an error on partial failure. Review the target before retrying. A completed policy copy
 and successful data writes remain in place.
@@ -440,9 +442,13 @@ the Terraform plan. Export does not import existing objects into state.
 
 ## Fine-Grained Authorization Configuration
 
-### `env apply openapi`
+### `permit env apply openapi`
 
-This command creates a full policy schema in Permit by reading an OpenAPI spec file and using `-x-permit` extensions to define resources, actions, roles, relations, and more. This enables developers to use their OpenAPI schema as a configuration source for their authorization policy.
+Apply the resources, actions, roles and relations declared by `x-permit-*` extensions.
+Existing grants remain in place. The CLI updates the generated `openapi` proxy in one
+request, removing routes absent from the new spec. It keeps the proxy’s credentials
+and refuses to update a proxy with that key and a different name. If a request fails, the
+command exits with an error. Check earlier changes before retrying.
 
 #### Options
 
@@ -455,13 +461,13 @@ This command creates a full policy schema in Permit by reading an OpenAPI spec f
 # Run with spec file locally:
 $ permit env apply openapi --spec-file ./api-spec.json
 
-# Run With API key:
-$ permit env apply openapi --key permit_key_... --spec-file https://raw.githubusercontent.com/daveads/openapispec/main/blog-api.json
+# Use an environment API key
+permit env apply openapi --api-key "$PERMIT_API_KEY" --spec-file ./api-spec.json
 ```
 
 #### OpenAPI Extensions
 
-The command uses the following `-x-permit` extensions in your OpenAPI spec to map elements to the Permit policy:
+Use `x-permit-*` extensions to map OpenAPI paths and operations to Permit policies.
 
 ##### Path or Endpoint Level Extensions
 
@@ -520,8 +526,8 @@ paths:
       x-permit-action: list
       x-permit-role: viewer
       x-permit-relation:
-        subject_resource: blog_comment
-        object_resource: blog_post
+        subject_resource: blog_post
+        object_resource: blog_comment
         key: belongs_to_post
         name: Belongs To Post
       # ...
@@ -530,8 +536,7 @@ paths:
       x-permit-action: create
       x-permit-role: commenter
       x-permit-derived-role:
-        key: post_commenter
-        name: Post Commenter
+        relation: belongs_to_post
         base_role: viewer
         derived_role: commenter
       # ...
@@ -558,11 +563,10 @@ For the more complex extensions that accept objects instead of strings, here's t
 
 ```json
 {
-  "key": "string", // Optional: Unique identifier for the derived role
-  "name": "string", // Optional: Human-readable name for the derived role
+  "relation": "string", // Defaults to the parent relation
   "base_role": "string", // Required: The role that grants the derived role
   "derived_role": "string", // Required: The role to be derived
-  "resource": "string" // Optional: The resource that the derived role applies to (defaults to the path's resource)
+  "resource": "string" // Defaults to the resource declared on the path
 }
 ```
 

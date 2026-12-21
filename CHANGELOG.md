@@ -53,7 +53,12 @@ Published versions link to `@permitio/cli` on npm. Dates use UTC.
 - The simple policy wizard and OpenAPI imports preserve existing grants when adding permissions.
 - Browser login times out, offers instructions for headless sessions and reports credential
   storage failures. If the browser cannot open, `permit graph` keeps the HTML file available.
-- `permit pdp check` reports HTTP errors and missing or invalid decisions.
+- OpenAPI imports stop on failed policy writes and update generated URL mappings without
+  deleting the proxy. The simple policy wizard passes the selected resource to `permit init`.
+- Generated authorization checks expand action groups. Audit replay reports incomplete log
+  pages as errors, and `permit graph` keeps instances with the same key in separate tenants.
+- `permit pdp check` sends user attributes separately from the user key, preserves colons
+  in instance keys and reports HTTP errors and invalid decisions.
 - `permit opa policy` shows an empty list when no policies match the search.
 - `permit env export` no longer lists internal helpers as subcommands.
 
