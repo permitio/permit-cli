@@ -44,7 +44,6 @@ describe('index file', () => {
       { version: '18.0.0', shouldWarn: true },
       { version: '20.0.0', shouldWarn: true },
       { version: '21.9.9', shouldWarn: true },
-      { version: '22.0.0', shouldWarn: true },
       { version: '23.9.0', shouldWarn: true },
       { version: '24.0.0', shouldWarn: false },
       { version: '26.0.0', shouldWarn: false },

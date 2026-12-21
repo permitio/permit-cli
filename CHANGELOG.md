@@ -4,6 +4,11 @@ Published versions link to `@permitio/cli` on npm. Dates use UTC.
 
 ## [0.4.0] - 2026-12-21
 
+### Breaking change
+
+**Permit CLI 0.4.0 drops support for Node.js 22. The minimum supported version is now Node.js 24.**
+Upgrade Node.js on your machine and in CI before installing this release.
+
 ### Added
 
 - `permit env data-migration` copies tenants, users, memberships, resource instances, role
@@ -33,7 +38,6 @@ Published versions link to `@permitio/cli` on npm. Dates use UTC.
 
 ### Upgrade notes
 
-- Upgrade to Node.js 24 or later before installing this version of the CLI.
 - Remove `--local` from template commands. The hosted `permit policy create ai` command
   has been removed. Use `permit policy create simple` to define a policy interactively.
 - Replace `-ua`, `-ra`, `-userId` and `-cols` with `--user-attributes`, `--resource-attributes`,
