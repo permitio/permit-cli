@@ -44,8 +44,9 @@ describe('index file', () => {
       { version: '18.0.0', shouldWarn: true },
       { version: '20.0.0', shouldWarn: true },
       { version: '21.9.9', shouldWarn: true },
-      { version: '22.0.0', shouldWarn: false },
-      { version: '23.0.0', shouldWarn: false },
+      { version: '23.9.0', shouldWarn: true },
+      { version: '24.0.0', shouldWarn: false },
+      { version: '26.0.0', shouldWarn: false },
     ];
 
     testCases.forEach(({ version, shouldWarn }) => {
@@ -59,14 +60,10 @@ describe('index file', () => {
         const finalFrame = await renderIndex();
 
         if (shouldWarn) {
-          // Match the exact warning message from the component
-          expect(finalFrame).toContain(
-            '🚀 Permit CLI is best supported on Node.js v22+, upgrade your Node version to get the best',
-          );
-          expect(finalFrame).toContain('experience of the tool: https://nodejs.org/en/download');
+          expect(finalFrame).toContain('Permit CLI requires Node.js 24 or later.');
+          expect(finalFrame).toContain('https://nodejs.org/en/download');
         } else {
-          // Make sure warning is not present for newer versions
-          expect(finalFrame).not.toContain('best supported on Node.js v22+');
+          expect(finalFrame).not.toContain('Permit CLI requires Node.js');
         }
       });
     });

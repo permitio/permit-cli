@@ -4,6 +4,11 @@ Published versions link to `@permitio/cli` on npm. Dates use UTC.
 
 ## [0.4.0] - 2026-12-21
 
+### Breaking change
+
+**Permit CLI 0.4.0 drops support for Node.js 22. The minimum supported version is now Node.js 24.**
+Upgrade Node.js on your machine and in CI before installing this release.
+
 ### Added
 
 - `permit env data-migration` copies tenants, users, memberships, resource instances, role
@@ -83,7 +88,7 @@ Published versions link to `@permitio/cli` on npm. Dates use UTC.
 
 - Use pnpm, Oxlint, Oxfmt, strict TypeScript and Vitest. See the
   [contributor guide](CONTRIBUTING.md#local-development) for local checks.
-- GitHub Actions tests Node.js 22, 24 and 26. The release workflow verifies the package
+- GitHub Actions tests Node.js 24 and 26. The release workflow verifies the package
   archive and uses npm trusted publishing. Slack notifications link to release and security runs.
 
 ## [0.3.0] - 2026-09-29

@@ -8,10 +8,9 @@ export default function Index() {
   return (
     <AuthProvider skipLogin={true}>
       <Box borderStyle="single" margin={2} flexDirection="column">
-        {Number(process.versions.node.split('.')[0]) < 22 && (
+        {Number(process.versions.node.split('.')[0]) < 24 && (
           <Text dimColor>
-            🚀 Permit CLI is best supported on Node.js v22+, upgrade your Node version to get the
-            best experience of the tool: https://nodejs.org/en/download
+            Permit CLI requires Node.js 24 or later. Upgrade at https://nodejs.org/en/download
             <Newline count={1} />
           </Text>
         )}

@@ -30,12 +30,12 @@
     "update-types": "pnpm --dir scripts/codegen generate"
   },
   "dependencies": {
-    "@apidevtools/swagger-parser": "10.1.1",
+    "@apidevtools/swagger-parser": "13.1.0",
     "@inkjs/ui": "2.0.0",
-    "@scaleway/random-name": "5.1.1",
+    "@scaleway/random-name": "6.0.2",
     "chalk": "6.0.1",
     "cli-table": "0.3.11",
-    "clipboardy": "4.0.0",
+    "clipboardy": "5.3.2",
     "fuse.js": "7.5.0",
     "handlebars": "4.7.10",
     "ink": "8.0.0",
@@ -53,10 +53,10 @@
   "devDependencies": {
     "@j178/prek": "0.6.1",
     "@types/cli-table": "0.3.4",
-    "@types/node": "22.20.8",
+    "@types/node": "26.6.11",
     "@types/react": "19.3.3",
     "@vitest/coverage-v8": "5.1.2",
-    "delay": "6.0.0",
+    "delay": "7.0.0",
     "ink-testing-library": "4.0.0",
     "openapi-typescript-helpers": "0.1.0",
     "oxfmt": "0.82.0",
@@ -67,7 +67,7 @@
     "yaml": "2.9.1"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "packageManager": "pnpm@12.29.0"
 }

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SignupComponent from '#src/components/signup/SignupComponent.js';
 import { useOrganisationApi } from '#src/hooks/useOrganisationApi.js';
 
-vi.mock('@scaleway/random-name', () => ({ default: () => 'Demo Workspace' }));
+vi.mock('@scaleway/random-name', () => ({ randomName: () => 'Demo Workspace' }));
 vi.mock('#src/hooks/useOrganisationApi.js', () => ({ useOrganisationApi: vi.fn() }));
 
 describe('SignupComponent', () => {
