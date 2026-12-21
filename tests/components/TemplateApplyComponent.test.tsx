@@ -19,9 +19,14 @@ describe('Template application', () => {
     writes.length = 0;
     vi.stubGlobal('fetch', async (request: Request) => {
       if (request.method === 'GET') return Response.json([]);
-      const { key } = await request.json();
-      writes.push(new URL(request.url).pathname);
-      return Response.json({ id: 'resource-id', key });
+      const body = await request.json();
+      const path = new URL(request.url).pathname;
+      writes.push(path);
+      if (path.endsWith('/set_rules')) {
+        const subject = body.is_role ? `__autogen_${body.user_set}` : body.user_set;
+        return Response.json([{ ...body, user_set: subject }]);
+      }
+      return Response.json({ ...body, id: 'resource-id' });
     });
   });
 

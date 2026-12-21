@@ -14,7 +14,12 @@ afterEach(() => {
 
 interface Row {
   key: string;
-  granted_to?: { users_with_role: unknown[] };
+  subject_resource?: string;
+  subject_resource_id?: string;
+  granted_to?: {
+    when?: { no_direct_roles_on_object: boolean };
+    users_with_role: unknown[];
+  };
 }
 
 function environment() {
@@ -170,6 +175,56 @@ describe('Native Permit templates', () => {
     expect(writes).toEqual([]);
   });
 
+  it('resumes when a relation identifies its subject by UUID instead of key', async () => {
+    const { entries, writes } = environment();
+    await applyTemplate('orm-data-filtering', key, scope);
+    const relation = entries.get(`${schema}resources/task/relations`)?.[0];
+    if (!relation) throw new Error('Expected a project to task relation');
+    relation.subject_resource = 'id-project';
+    relation.subject_resource_id = 'id-project';
+    entries.delete(`${schema}resources/task/roles`);
+    writes.length = 0;
+    await expect(applyTemplate('orm-data-filtering', key, scope)).resolves.toMatchObject({
+      completed: 2,
+    });
+    expect(writes.map(write => write.path)).toEqual([
+      `${schema}resources/task/roles`,
+      `${schema}resources/task/roles/Member/implicit_grants`,
+    ]);
+  });
+
+  it('rejects a relation whose subject ID contradicts its key before any writes', async () => {
+    const { entries, writes } = environment();
+    await applyTemplate('orm-data-filtering', key, scope);
+    const relation = entries.get(`${schema}resources/task/relations`)?.[0];
+    if (!relation) throw new Error('Expected a project to task relation');
+    relation.subject_resource_id = 'id-other';
+    entries.delete(`${schema}resources/task/roles`);
+    writes.length = 0;
+    await expect(applyTemplate('orm-data-filtering', key, scope)).rejects.toThrow('task:parent');
+    expect(writes).toEqual([]);
+  });
+
+  it.each([true, false])(
+    'rejects a conflicting role-level condition before writes (grant exists: %s)',
+    async grantExists => {
+      const { entries, writes } = environment();
+      await applyTemplate('blogging-platform', key, scope);
+      const role = entries
+        .get(`${schema}resources/Comment/roles`)
+        ?.find(row => row.key === 'Moderator');
+      if (!role?.granted_to) throw new Error('Expected a derived Moderator role');
+      role.granted_to.when = { no_direct_roles_on_object: true };
+      if (!grantExists) role.granted_to.users_with_role = [];
+      entries.delete(rulesPath);
+      writes.length = 0;
+      await expect(applyTemplate('blogging-platform', key, scope)).rejects.toThrow(
+        'Comment:Moderator',
+      );
+      expect(writes).toEqual([]);
+    },
+  );
+
   it('rejects conflicting conditions before creating missing objects', async () => {
     const { entries, writes } = environment();
     await applyTemplate('blogging-platform', key, scope);
@@ -187,6 +242,29 @@ describe('Native Permit templates', () => {
       'Incomplete condition set rule',
     );
     expect(writes).toEqual([]);
+  });
+
+  it.each([
+    { label: 'empty', reply: [] },
+    {
+      label: 'unrelated',
+      reply: [
+        { user_set: '__autogen_Reader', resource_set: 'Free_Post', permission: 'Post:update' },
+      ],
+    },
+  ])('does not count an $label rule response as a confirmed write', async ({ reply }) => {
+    const { fetch } = environment();
+    const forward = fetch.getMockImplementation();
+    if (!forward) throw new Error('No transport');
+    fetch.mockImplementation(async request => {
+      if (request.method === 'POST' && new URL(request.url).pathname === rulesPath) {
+        return Response.json(reply);
+      }
+      return forward(request);
+    });
+    await expect(applyTemplate('blogging-platform', key, scope)).rejects.toThrow(
+      /Stopped at rule .* after 12 of 13 changes.*did not confirm/u,
+    );
   });
 
   it('does not proceed without a confirmed resource ID', async () => {

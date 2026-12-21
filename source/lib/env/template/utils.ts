@@ -172,8 +172,18 @@ async function planTemplate(
     for (const { resource, ...body } of links) {
       const label = `relation "${resource}:${body.key}"`;
       const found = existingLinks?.get(body.key);
-      if (found) requireMatch(label, body.subject_resource === found.subject_resource);
-      else schedule(label, () => client.POST(relations, { params: nested, body }));
+      if (found) {
+        const subjectId = ids.get(body.subject_resource);
+        requireMatch(
+          label,
+          subjectId !== undefined &&
+            (found.subject_resource === body.subject_resource ||
+              found.subject_resource === subjectId) &&
+            (found.subject_resource_id === undefined || found.subject_resource_id === subjectId),
+        );
+      } else {
+        schedule(label, () => client.POST(relations, { params: nested, body }));
+      }
     }
   }
 
@@ -183,6 +193,11 @@ async function planTemplate(
     if (role?.granted_to && !Array.isArray(role.granted_to.users_with_role)) {
       throw new TypeError(`Missing grant metadata for ${label}.`);
     }
+    // A role-wide restriction also applies to every individual grant on this role.
+    requireMatch(
+      label,
+      !role?.granted_to?.when?.no_direct_roles_on_object || body.when.no_direct_roles_on_object,
+    );
     const found = role?.granted_to?.users_with_role.find(
       grant =>
         grant.role === body.role &&
@@ -256,7 +271,21 @@ async function planTemplate(
       if (!assigned.has(id)) {
         assigned.add(id);
         const label = `rule "${body.user_set}" → "${body.permission}" on "${body.resource_set}"`;
-        schedule(label, () => client.POST(rules, { params, body }));
+        writes.push({
+          label,
+          execute: async () => {
+            const created = await read(client.POST(rules, { params, body }), label);
+            const confirmed =
+              Array.isArray(created) &&
+              created.some(
+                rule =>
+                  rule?.user_set === subject &&
+                  rule.resource_set === target &&
+                  rule.permission === body.permission,
+              );
+            if (!confirmed) throw new Error('Permit did not confirm the requested grant.');
+          },
+        });
       }
     }
   }
