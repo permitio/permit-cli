@@ -192,8 +192,8 @@ importers:
         specifier: 2.0.0
         version: 2.0.0(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))
       '@scaleway/random-name':
-        specifier: 5.1.1
-        version: 5.1.1
+        specifier: 6.0.2
+        version: 6.0.2
       chalk:
         specifier: 6.0.1
         version: 6.0.1
@@ -804,9 +804,9 @@ packages:
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
-  '@scaleway/random-name@5.1.1':
-    resolution: {integrity: sha512-DelRK+56UBUEoRr8pQGwTE7oyC019pExis6iG6zZPcjuz4nLbMB5LIosmclnsvajfIBEQiD1Dv9JI/MgnPwygQ==}
-    engines: {node: '>=20.x'}
+  '@scaleway/random-name@6.0.2':
+    resolution: {integrity: sha512-fhR2aCzxoZlOZcCM42srbALdpdqMy79LwOK5mVf4sGG1uknn095mr5PQ/0/zwfk/FX2KycZwbKJzr4zP6CG3Zg==}
+    engines: {node: '>=24.x'}
 
   '@scure/base@2.4.0':
     resolution: {integrity: sha512-thZ1TuJwFwBblOhgsjDKvvGirBxNp+wSvY/DR6tJBJOTDhdAAcHJ8Vbr2eFnqaxeca4+t0i9KBf+uHYGWwZORg==}
@@ -2341,7 +2341,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.2': {}
 
-  '@scaleway/random-name@5.1.1': {}
+  '@scaleway/random-name@6.0.2': {}
 
   '@scure/base@2.4.0': {}
 
