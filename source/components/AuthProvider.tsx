@@ -181,7 +181,11 @@ export function AuthProvider({ children, permit_key: key, scope, skipLogin }: Au
           valid,
           scope: keyScope,
           error: requestError,
-        } = await validateApiKeyScope(key ?? '', scope ?? 'environment');
+        } = await validateApiKeyScope(key ?? '', scope ?? 'environment').catch(() => ({
+          valid: false,
+          scope: null,
+          error: 'Could not validate the API key. Check your connection and retry.',
+        }));
         if (!valid || requestError) {
           setError(requestError?.toString() ?? 'Invalid Key Provided');
         } else {

@@ -32,12 +32,26 @@ describe('LoginFlow', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('rejects invalid keys without falling back to the browser', async () => {
-    render(<LoginFlow apiKey="invalid" onSuccess={onSuccess} onError={onError} />);
-    await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(expect.stringContaining('key')));
-    expect(onSuccess).not.toHaveBeenCalled();
-    expect(browserAuth).not.toHaveBeenCalled();
-    expect(fetch).not.toHaveBeenCalled();
+  it.each(['invalid', ''])(
+    'rejects invalid keys without falling back to the browser (%j)',
+    async apiKey => {
+      render(<LoginFlow apiKey={apiKey} onSuccess={onSuccess} onError={onError} />);
+      await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(expect.stringContaining('key')));
+      expect(onSuccess).not.toHaveBeenCalled();
+      expect(browserAuth).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts a session cookie returned without a response body', async () => {
+    vi.mocked(browserAuth).mockResolvedValue('browser_token');
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(null, { status: 204, headers: { 'Set-Cookie': 'demo' } }),
+    );
+    render(<LoginFlow onSuccess={onSuccess} onError={onError} />);
+    await vi.waitFor(() =>
+      expect(onSuccess).toHaveBeenCalledExactlyOnceWith('browser_token', 'demo'),
+    );
   });
 
   it('creates a Permit session with the token from the browser', async () => {

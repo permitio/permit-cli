@@ -1,51 +1,100 @@
 import { useCallback, useMemo } from 'react';
 import useClient from '#src/hooks/useClient.js';
+import type { components } from '#src/lib/api/v1.js';
 import { generateGraphData } from '#src/components/GraphDataGenerator.js';
 
-interface APIRelationship {
-  subject: string;
-  relation: string;
-  object: string;
+type Instance = components['schemas']['ResourceInstanceDetailedRead'];
+type User = components['schemas']['UserRead'];
+type GraphInputs = Parameters<typeof generateGraphData>;
+
+interface PageResult<T> {
+  data?: { data: T[]; total_count: number } | T[] | undefined;
+  error: string | null;
 }
 
-interface RoleAssignment {
-  user: string;
-  email: string;
-  role: string;
-  resourceInstance: string;
+const perPage = 100;
+
+async function graphPages<T>(
+  request: (page: number) => Promise<PageResult<T>>,
+  identify: (row: T) => string,
+) {
+  const rows: T[] = [];
+  const seen = new Set<string>();
+  let total: number | undefined;
+  for (let page = 1; ; page++) {
+    const { data, error } = await request(page);
+    if (error || !data) throw new Error(`Failed to fetch graph page ${page}.`);
+    const items = Array.isArray(data) ? data : data.data;
+    if (!Array.isArray(items)) throw new TypeError(`Invalid graph page ${page}.`);
+    if (page > 1 && Array.isArray(data) !== (total === undefined)) {
+      throw new Error(`Inconsistent graph page ${page}.`);
+    }
+    if (!Array.isArray(data)) {
+      total ??= data.total_count;
+      if (
+        !Number.isSafeInteger(total) ||
+        total !== data.total_count ||
+        rows.length + items.length > total ||
+        (items.length === 0 && rows.length < total)
+      ) {
+        throw new Error(`Inconsistent graph page ${page}.`);
+      }
+    }
+    for (const item of items) {
+      const id = identify(item);
+      if (!id || seen.has(id)) throw new Error(`Invalid or repeated graph entry on page ${page}.`);
+      seen.add(id);
+      rows.push(item);
+    }
+    if (total === undefined ? items.length < perPage : rows.length === total) return rows;
+  }
 }
 
-interface Relationship {
-  label: string;
-  subjectId: string;
-  objectId: string;
-}
+function buildGraph(instances: Instance[], users: User[]) {
+  const instanceIds = new Map<string, string>();
+  const resources = instances.map(({ tenant, resource, key, id }) => {
+    const reference = `${resource}:${key}`;
+    instanceIds.set(JSON.stringify([tenant, reference]), id);
+    return { label: `${tenant} / ${reference}`, value: id, id, id2: reference };
+  });
 
-interface APIResourceInstanceRole {
-  resource_instance: string;
-  resource: string;
-  role: string;
-}
+  function instanceId(tenant: string, reference: string) {
+    return instanceIds.get(JSON.stringify([tenant, reference])) ?? `${tenant}/${reference}`;
+  }
 
-interface APITenant {
-  tenant: string;
-  roles: string[];
-  status: string;
-  resource_instance_roles?: APIResourceInstanceRole[];
-}
+  const relations: GraphInputs[1] = new Map();
+  for (const instance of instances) {
+    const edges = (instance.relationships ?? []).map(({ subject, object, relation }) => ({
+      subjectId: instanceId(instance.tenant, subject),
+      objectId: instanceId(instance.tenant, object),
+      label: relation.toUpperCase(),
+    }));
+    relations.set(instance.id, edges);
+  }
 
-interface APIUser {
-  key: string;
-  email?: string;
-  associated_tenants?: APITenant[];
-}
-
-interface ResourceResponseItem {
-  resource: string;
-  resource_id: string;
-  id: string;
-  key: string;
-  relationships?: APIRelationship[];
+  const assignments: GraphInputs[2] = [];
+  for (const user of users) {
+    const identity = { user: user.key, email: user.email ?? '' };
+    const before = assignments.length;
+    for (const tenant of user.associated_tenants ?? []) {
+      for (const grant of tenant.resource_instance_roles ?? []) {
+        const reference = `${grant.resource}:${grant.resource_instance}`;
+        assignments.push({
+          ...identity,
+          role: grant.role,
+          resourceInstance: instanceId(tenant.tenant, reference),
+        });
+      }
+    }
+    if (before === assignments.length) {
+      assignments.push({
+        ...identity,
+        role: 'No Role Assigned',
+        resourceInstance: 'No Resource Instance',
+      });
+    }
+  }
+  return generateGraphData(resources, relations, assignments);
 }
 
 export const useGraphDataApi = () => {
@@ -53,163 +102,27 @@ export const useGraphDataApi = () => {
 
   const fetchGraphData = useCallback(
     async (projectId: string, environmentId: string) => {
-      const perPage = 100;
-      let currentPage = 1;
-      let hasMoreData = true;
-      let allResourcesData: {
-        label: string;
-        value: string;
-        id: string;
-        id2: string;
-        key: string;
-        relationships?: APIRelationship[];
-      }[] = [];
-      const allRoleAssignmentsData: RoleAssignment[] = [];
-      const relationsMap = new Map<string, Relationship[]>();
-
       try {
-        // Fetch resource instances with pagination
-        while (hasMoreData) {
-          const resourceResult = await authenticatedApiClient().GET(
-            `/v2/facts/{proj_id}/{env_id}/resource_instances/detailed`,
-            { proj_id: projectId, env_id: environmentId },
-            undefined,
-            { page: currentPage, per_page: perPage },
-          );
-
-          if (resourceResult.error) {
-            throw new Error(resourceResult.error);
-          }
-
-          const resourceArray: ResourceResponseItem[] = Array.isArray(resourceResult.data)
-            ? resourceResult.data
-            : resourceResult.data?.data || [];
-
-          const resourcesData = resourceArray.map(
-            (res: {
-              resource: string;
-              resource_id: string;
-              id: string;
-              key: string;
-              relationships?: APIRelationship[];
-            }) => ({
-              label: `${res.resource}#${res.resource_id}`,
-              value: res.id,
-              id: res.id,
-              id2: `${res.resource}:${res.key}`,
-              key: res.key,
-              relationships: res.relationships || [],
-            }),
-          );
-
-          allResourcesData = [...allResourcesData, ...resourcesData];
-          hasMoreData = resourceArray.length === perPage;
-          currentPage++;
-        }
-
-        // Build a lookup map from each resource's id2 to its id
-        const id2ToLabelMap = new Map<string, string>();
-        allResourcesData.forEach(resource => {
-          id2ToLabelMap.set(resource.id2, resource.id);
-        });
-
-        // Map each resource's relationships using the lookup map
-        allResourcesData.forEach(resource => {
-          const relationsData: APIRelationship[] = resource.relationships || [];
-
-          const mappedRelationships: Relationship[] = relationsData.map(
-            (relation: APIRelationship): Relationship => {
-              const matchedLabel = id2ToLabelMap.get(relation.object);
-              const matchedSubjectId = id2ToLabelMap.get(relation.subject);
-              const relationLabel = relation.relation
-                ? relation.relation.toUpperCase()
-                : 'UNKNOWN RELATION';
-              return {
-                label: relationLabel,
-                objectId: matchedLabel || relation.object,
-                subjectId: matchedSubjectId || relation.subject,
-              };
-            },
-          );
-          relationsMap.set(resource.id, mappedRelationships);
-        });
-
-        // Reset pagination for user roles
-        currentPage = 1;
-        hasMoreData = true;
-
-        // Fetch user data with role assignments with pagination
-        while (hasMoreData) {
-          // IMPORTANT: Pass the path values separately and the query parameters in the fourth parameter.
-          const roleResult = await authenticatedApiClient().GET(
-            `/v2/facts/{proj_id}/{env_id}/users`,
-            { proj_id: projectId, env_id: environmentId },
-            undefined,
-            {
-              include_resource_instance_roles: true,
-              page: currentPage,
+        const api = authenticatedApiClient();
+        const path = { proj_id: projectId, env_id: environmentId };
+        const instances = await graphPages<Instance>(
+          page =>
+            api.GET('/v2/facts/{proj_id}/{env_id}/resource_instances/detailed', path, undefined, {
+              page,
               per_page: perPage,
-            },
-          );
-
-          if (roleResult.error) {
-            throw new Error(roleResult.error);
-          }
-
-          // Extract users from the response
-          const users: APIUser[] = Array.isArray(roleResult.data)
-            ? roleResult.data
-            : roleResult.data?.data || [];
-
-          // Process each user
-          users.forEach(user => {
-            const username = user.key;
-            const { email } = user;
-
-            // Check if the user has associated tenants
-            if (user.associated_tenants?.length) {
-              user.associated_tenants.forEach(tenant => {
-                if (tenant.resource_instance_roles?.length) {
-                  tenant.resource_instance_roles.forEach(
-                    (resourceInstanceRole: APIResourceInstanceRole) => {
-                      const lookupKey = `${resourceInstanceRole.resource}:${resourceInstanceRole.resource_instance}`;
-                      const resourceInstanceId =
-                        id2ToLabelMap.get(lookupKey) || resourceInstanceRole.resource_instance;
-                      allRoleAssignmentsData.push({
-                        user: username || 'Unknown User found',
-                        email: email || '',
-                        role: resourceInstanceRole.role || 'Unknown Role',
-                        resourceInstance: resourceInstanceId || 'Unknown Resource Instance',
-                      });
-                    },
-                  );
-                } else {
-                  allRoleAssignmentsData.push({
-                    user: username || 'Unknown User',
-                    email: email || '',
-                    role: 'No Role Assigned',
-                    resourceInstance: 'No Resource Instance',
-                  });
-                }
-              });
-            } else {
-              console.log(`User ${username} has no associated tenants.`);
-              allRoleAssignmentsData.push({
-                user: username || 'Unknown User',
-                email: email || '',
-                role: 'No Role Assigned',
-                resourceInstance: 'No Resource Instance',
-              });
-            }
-          });
-
-          hasMoreData = users.length === perPage;
-          currentPage++;
-        }
-
-        // Generate graph data
-        const graphData = generateGraphData(allResourcesData, relationsMap, allRoleAssignmentsData);
-        return { data: graphData, error: null };
+            }),
+          instance => instance.id,
+        );
+        const users = await graphPages<User>(
+          page =>
+            api.GET('/v2/facts/{proj_id}/{env_id}/users', path, undefined, {
+              include_resource_instance_roles: true,
+              page,
+              per_page: perPage,
+            }),
+          user => user.key,
+        );
+        return { data: buildGraph(instances, users), error: null };
       } catch (error) {
         console.error('Error fetching graph data:', error);
         return {

@@ -56,6 +56,11 @@ vi.mock('#src/hooks/useApiKeyApi.js', async () => {
   };
 });
 
+const originalExitCode = process.exitCode;
+afterEach(() => {
+  process.exitCode = originalExitCode;
+});
+
 describe('OPA Policy Command', () => {
   it('should render the policy command', async () => {
     const options = {
@@ -100,6 +105,16 @@ describe('OPA Policy Command', () => {
       expect(lastFrame()).not.toContain('billing');
     }
   });
+  it.each([
+    [403, { message: 'denied' }, 'HTTP 403'],
+    [200, { result: null }, 'Invalid OPA policy list'],
+  ] as const)('reports invalid policy lists for HTTP %i', async (status, body, reason) => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(body, { status }));
+    const { lastFrame } = render(<Policy options={{ serverUrl: 'http://localhost:8181' }} />);
+    await vi.waitFor(() => expect(lastFrame()).toContain(reason));
+    expect(process.exitCode).toBe(1);
+  });
+
   it('should render the policy command with error', async () => {
     const options = {
       serverUrl: 'http://localhost:8181',

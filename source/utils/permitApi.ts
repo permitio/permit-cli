@@ -63,6 +63,8 @@ export const usersApi = {
       ? `tenants/${encodeURIComponent(options.tenant)}/users`
       : 'users';
     const users: UserData[] = [];
+    const keys = new Set<string>();
+    let total: number | undefined;
     const firstPage = options.all ? 1 : options.page;
     for (let page = firstPage; ; page++) {
       const { data, success, error } = await permitApi<ListUsersResponse>(
@@ -85,6 +87,18 @@ export const usersApi = {
         data.total_count < 0
       ) {
         throw new Error(`Invalid user list on page ${page}. Expected users and a total count.`);
+      }
+      if (options.all) {
+        total ??= data.total_count;
+        if (data.total_count !== total || users.length + data.data.length > total) {
+          throw new Error(`User count changed on page ${page}. Retry to fetch all users.`);
+        }
+        for (const user of data.data) {
+          if (!user?.key || keys.has(user.key)) {
+            throw new Error(`Invalid or repeated user on page ${page}. Retry to fetch all users.`);
+          }
+          keys.add(user.key);
+        }
       }
       users.push(...data.data);
       if (!options.all || users.length >= data.total_count) {

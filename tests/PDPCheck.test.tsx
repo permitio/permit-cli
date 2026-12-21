@@ -31,6 +31,11 @@ vi.mock('#src/lib/auth.js', async () => {
   };
 });
 
+const originalExitCode = process.exitCode;
+afterEach(() => {
+  process.exitCode = originalExitCode;
+});
+
 describe('PDP Check Component', () => {
   beforeEach(() => {
     vi.clearAllMocks(); // Ensure all mocks are cleared before each test
@@ -145,12 +150,13 @@ describe('PDP Check Component', () => {
     expect(frameString).toMatch(/Loading Token/u);
     await vi.waitFor(() => expect(lastFrame()).toContain(`Request failed: ${message}`));
     expect(lastFrame()).not.toMatch(/ALLOWED|DENIED/u);
+    expect(process.exitCode).toBe(1);
     expect(lastFrame()).toContain(
       `Checking user="testUser" action="testAction" resource="testResource" at tenant="testTenant"`,
     );
   });
 
-  it('should render with multiple resources and allow access', async () => {
+  it('sends attributes separately from identity and preserves the full instance key', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(Response.json({ allow: true }));
 
     vi.mocked(useApiKeyApi).mockReturnValue({
@@ -168,7 +174,9 @@ describe('PDP Check Component', () => {
 
     const options = {
       user: 'testUser',
-      resource: 'testResourceType: testResourceKey',
+      resource: 'testResourceType:part:key',
+      userAttributes: 'key:alternate,age:29',
+      resourceAttributes: 'public:true',
       action: 'testAction',
       tenant: 'testTenant',
       keyAccount: 'testKeyAccount',
@@ -179,8 +187,15 @@ describe('PDP Check Component', () => {
     const frameString = lastFrame()?.toString() ?? '';
     expect(frameString).toMatch(/Loading Token/u);
     await vi.waitFor(() => expect(lastFrame()).toContain('ALLOWED'));
-    expect(lastFrame()).toContain(
-      `Checking user="testUser" action="testAction" resource="testResourceType: testResourceKey" at\ntenant="testTenant"`,
-    );
+
+    const frame = lastFrame()?.replaceAll(/\s+/gu, ' ');
+    expect(frame).toContain('with attributes=key:alternate,age:29');
+    expect(frame).toContain('with attributes=public:true at tenant=');
+    expect(frame).not.toContain('&&');
+    const [[request]] = vi.mocked(fetch).mock.calls;
+    expect(await (request as Request).json()).toMatchObject({
+      user: { key: 'testUser', attributes: { key: 'alternate', age: 29 } },
+      resource: { type: 'testResourceType', key: 'part:key', attributes: { public: true } },
+    });
   });
 });

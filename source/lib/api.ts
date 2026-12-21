@@ -39,9 +39,10 @@ export const apiCall = async <T = any>(
     const res = await fetch(`${getPermitApiUrl()}/${endpoint}`, options);
 
     if (res.ok) {
-      const response = await res.json();
+      if (res.status !== 204 && res.status !== 205) {
+        defaultResponse.response = (await res.json()) as T;
+      }
       defaultResponse.headers = res.headers;
-      defaultResponse.response = response as T;
       defaultResponse.status = res.status;
     } else {
       const errorText = await res.json();

@@ -16,7 +16,7 @@ const LoginFlow: React.FC<LoginFlowProps> = ({ apiKey, onSuccess, onError }) => 
   const { validateApiKey } = useApiKeyApi();
 
   useEffect(() => {
-    if (apiKey) {
+    if (apiKey !== undefined) {
       if (validateApiKey(apiKey)) {
         onSuccess(apiKey, '');
       } else {

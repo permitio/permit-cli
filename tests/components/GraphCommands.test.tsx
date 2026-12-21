@@ -1,7 +1,8 @@
 import React from 'react';
 import { render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import Graph from '#src/components/GraphCommands';
+import { saveHTMLGraph } from '#src/components/HtmlGraphSaver.js';
+import Graph from '#src/components/GraphCommands.js';
 import { useAuth } from '#src/components/AuthProvider.js';
 import { useProjectAPI } from '#src/hooks/useProjectAPI.js';
 import { useEnvironmentApi } from '#src/hooks/useEnvironmentApi.js';
@@ -40,6 +41,11 @@ const waitForOutput = async (
   }
   throw new Error('Timeout waiting for output');
 };
+
+const originalExitCode = process.exitCode;
+afterEach(() => {
+  process.exitCode = originalExitCode;
+});
 
 describe('Graph component', () => {
   beforeEach(() => {
@@ -81,6 +87,38 @@ describe('Graph component', () => {
       out.includes('Environment does not contain any data'),
     );
     expect(lastFrame()).toContain('Environment does not contain any data');
+  });
+
+  it('reports a failed fetch with a nonzero exit', async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      authToken: 'mock',
+      loading: false,
+      scope: { organization_id: 'org', project_id: 'p', environment_id: 'e' },
+    });
+    vi.mocked(useGraphDataApi).mockReturnValue({
+      fetchGraphData: vi.fn().mockResolvedValue({ data: null, error: 'Failed to fetch data.' }),
+    });
+    const { lastFrame } = render(<Graph />);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Failed to fetch data'));
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('identifies local file errors without reporting a network failure', async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      authToken: 'mock',
+      loading: false,
+      scope: { organization_id: 'org', project_id: 'p', environment_id: 'e' },
+    });
+    vi.mocked(useGraphDataApi).mockReturnValue({
+      fetchGraphData: vi
+        .fn()
+        .mockResolvedValue({ data: { nodes: [{ id: 'node1' }], edges: [] }, error: null }),
+    });
+    vi.mocked(saveHTMLGraph).mockRejectedValueOnce(new Error('EACCES'));
+    const { lastFrame, frames } = render(<Graph />);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Could not save permit-graph.html'));
+    expect(frames.join('')).not.toContain('saved as HTML');
+    expect(process.exitCode).toBe(1);
   });
 
   it('should show success message when graph is generated', async () => {

@@ -35,20 +35,19 @@ function userRows(user: UserData, index: number, options: Props['options']) {
     last_name: user.last_name,
   };
   const tenants = user.associated_tenants ?? [];
-  const roles = user.roles?.length
-    ? user.roles
-    : tenants.flatMap(tenant =>
-        (tenant.roles ?? []).map(role => ({ tenant: tenant.tenant, role })),
-      );
+  const tenantRoles = tenants.flatMap(tenant =>
+    (tenant.roles ?? []).map(role => ({ tenant: tenant.tenant, role })),
+  );
+  const roles = tenantRoles.length > 0 ? tenantRoles : (user.roles ?? []);
 
   if (!options.includeResourceInstanceRoles) {
-    return [
-      {
-        ...fields,
-        tenant: truncateKey(roles[0]?.tenant ?? '', options.expandKey),
-        roles: roles.map(({ role }) => role).join('\n'),
-      },
-    ];
+    return roles.length > 0
+      ? roles.map(({ tenant, role }) => ({
+          ...fields,
+          tenant: truncateKey(tenant, options.expandKey),
+          roles: role,
+        }))
+      : [{ ...fields, tenant: '', roles: '' }];
   }
 
   const rows = roles.map(({ tenant, role }) => ({ ...fields, tenant, roles: role, instance: '' }));

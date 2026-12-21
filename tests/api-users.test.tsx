@@ -152,6 +152,21 @@ describe('API Users List Command', () => {
     },
   );
 
+  it('shows ordinary grants alongside their actual tenants without instance roles', async () => {
+    const user = {
+      key: 'jay',
+      associated_tenants: [
+        { tenant: 'a', roles: ['admin'] },
+        { tenant: 'b', roles: ['reader'] },
+      ],
+    };
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ data: [user], total_count: 1 }));
+    const { lastFrame } = render(<List options={listOptions.parse({ apiKey: demoPermitKey })} />);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Showing 1 items'));
+    expect(lastFrame()).toMatch(/a .*admin/u);
+    expect(lastFrame()).toMatch(/b .*reader/u);
+  });
+
   it('keeps tenant roles without deprecated roles or any instance grants', async () => {
     const user = {
       key: 'jane',
@@ -200,6 +215,8 @@ describe('API Users List Command', () => {
       scenario: 'HTTP failure',
       reply: () => new Response('Failed to fetch users', { status: 500 }),
     },
+    { scenario: 'repeated user', reply: () => Response.json({ data: [member], total_count: 2 }) },
+    { scenario: 'changed count', reply: () => Response.json({ data: [guest], total_count: 1 }) },
     { scenario: 'invalid payload', reply: () => Response.json({ data: null, total_count: 2 }) },
     { scenario: 'incomplete list', reply: () => Response.json({ data: [], total_count: 2 }) },
   ])('reports a page two $scenario without presenting partial results', async ({ reply }) => {

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Box, Newline, Text } from 'ink';
+import { Box, Text } from 'ink';
 import Spinner from '#src/components/Spinner.js';
-import { inspect } from 'util';
+import { inspect } from 'node:util';
 import { parseAttributes } from '#src/utils/attributes.js';
 import type { PDPCheckProps } from '#src/commands/pdp/check.js';
 import { useCheckPdpApi } from '#src/hooks/useCheckPdpApi.js';
@@ -25,17 +25,15 @@ export default function PDPCheckComponent({ options }: PDPCheckProps) {
           ? parseAttributes(options.resourceAttributes)
           : {};
 
+        const separator = options.resource.indexOf(':');
         const body = {
           user: {
             key: options.user,
-            ...userAttrs,
+            attributes: userAttrs,
           },
           resource: {
-            type:
-              (options.resource.includes(':')
-                ? options.resource.split(':')[0]
-                : options.resource) ?? '',
-            key: options.resource.includes(':') ? options.resource.split(':')[1] : '',
+            type: separator === -1 ? options.resource : options.resource.slice(0, separator),
+            key: separator === -1 ? '' : options.resource.slice(separator + 1),
             tenant: options.tenant,
             attributes: resourceAttrs,
           },
@@ -48,21 +46,16 @@ export default function PDPCheckComponent({ options }: PDPCheckProps) {
         } = await getAllowedCheck(body as AuthorizationQuery, options.pdpurl);
 
         if (!response.ok) {
-          setError(requestError || `HTTP ${response.status}`);
-          return;
+          throw new Error(requestError || `HTTP ${response.status}`);
         }
         if (typeof data?.allow !== 'boolean') {
-          setError('Missing or invalid PDP decision');
-          return;
+          throw new TypeError('Missing or invalid PDP decision');
         }
 
         setRes({ allow: data.allow });
       } catch (error_) {
-        if (error_ instanceof Error) {
-          setError(error_.message);
-        } else {
-          setError(String(error_));
-        }
+        process.exitCode = 1;
+        setError(error_ instanceof Error ? error_.message : String(error_));
       }
     };
 
@@ -71,13 +64,11 @@ export default function PDPCheckComponent({ options }: PDPCheckProps) {
 
   return (
     <>
-      {/*The following text adheres to react/no-unescaped-entities rule */}
       <Text>
         Checking user=&quot;{options.user}&quot;{' '}
-        {options.userAttributes && ` with attributes=${options.userAttributes && ' '}`}
-        action=&quot;{options.action}&quot; resource=&quot;{options.resource}
-        &quot;{' '}
-        {options.resourceAttributes && ` with attributes=${options.resourceAttributes} && ' '`}
+        {options.userAttributes && `with attributes=${options.userAttributes} `}
+        action=&quot;{options.action}&quot; resource=&quot;{options.resource}&quot;{' '}
+        {options.resourceAttributes && `with attributes=${options.resourceAttributes} `}
         at tenant=&quot;{options.tenant}&quot;
       </Text>
       {res.allow === true && (
@@ -96,13 +87,7 @@ export default function PDPCheckComponent({ options }: PDPCheckProps) {
       )}
       {res.allow === false && <Text color={'red'}> DENIED</Text>}
       {res.allow === undefined && error === '' && <Spinner type="dots" />}
-      {error && (
-        <Box>
-          <Text color="red">Request failed: {error}</Text>
-          <Newline />
-          <Text>{JSON.stringify(res)}</Text>
-        </Box>
-      )}
+      {error && <Text color="red">Request failed: {error}</Text>}
     </>
   );
 }

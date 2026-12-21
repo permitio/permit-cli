@@ -45,7 +45,24 @@ async function selectFirst(
   stdin.write('\r');
 }
 
+const originalExitCode = process.exitCode;
+afterEach(() => {
+  process.exitCode = originalExitCode;
+});
+
 describe('AuthProvider', () => {
+  it('reports API key scope validation transport failures and stops', async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('private transport details'));
+    const { frames } = render(
+      <AuthProvider permit_key={demoPermitKey}>
+        <Text>Child Component</Text>
+      </AuthProvider>,
+    );
+    await vi.waitFor(() => expect(process.exitCode).toBe(1));
+    expect(frames.join('')).toContain('Could not validate the API key');
+    expect(frames.join('')).not.toContain('private transport details');
+    expect(frames.join('')).not.toContain('Child Component');
+  });
   it('should display loading text while loading token', async () => {
     (loadAuthToken as any).mockResolvedValueOnce(new Promise(() => {}));
 
