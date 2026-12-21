@@ -53,7 +53,7 @@ export const options = zod.object({
           'User attributes in format key1:value1,key2:value2 (Optional, can be specified multiple times)',
       }),
     ),
-  'pdp-url': zod
+  pdpUrl: zod
     .string()
     .optional()
     .default('http://localhost:7766')
