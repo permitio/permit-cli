@@ -45,6 +45,13 @@ pnpm exec prek run --all-files
 Pin dependencies exactly. The workspace disables installation scripts and holds new
 versions for seven days. The pre-commit hooks and CI use the same checks.
 
+### C# onboarding example
+
+`OnboardingExample.csproj` gives CodeQL the Permit SDK reference for
+`source/implement/example.cs`. Only this example check needs the .NET 10 SDK.
+After `pnpm build`, run `node scripts/check-dotnet-example.mjs` to compile the wizard's
+output without starting the sample server or contacting Permit.
+
 ### Notification checks
 
 The weekly security and npm release notifications have a separate Node test suite.

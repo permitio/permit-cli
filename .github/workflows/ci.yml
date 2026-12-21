@@ -54,6 +54,13 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm test
       - run: node scripts/package.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: strategy.job-index == 0
+        with:
+          dotnet-version: '10.0.405'
+      - name: Compile the C# example rendered by permit init
+        if: strategy.job-index == 0
+        run: node scripts/check-dotnet-example.mjs
 
   security:
     runs-on: ubuntu-24.04
