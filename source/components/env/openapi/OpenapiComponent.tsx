@@ -29,6 +29,10 @@ export default function OpenapiComponent({ specFile }: OpenapiComponentProps): R
     setProcessingDone,
   });
 
+  useEffect(() => {
+    if (status === 'error') process.exitCode = 1;
+  }, [status]);
+
   // Handle form submission
   const handleSubmit = () => {
     if (!inputPath) {

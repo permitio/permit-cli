@@ -58,28 +58,13 @@ describe('usePermitRelationApi', () => {
             object_resource: 'task',
           },
           error: null,
-          response: { status: 200 },
+          response: new Response(null, { status: 200 }),
         };
       } else if (path.includes('roles/{role_id}')) {
         return {
           data: null,
           error: { detail: 'Not found' },
           response: { status: 404 },
-        };
-      } else if (path.includes('relations')) {
-        return {
-          data: {
-            data: [
-              {
-                key: 'parent',
-                name: 'Parent',
-                subject_resource: 'project',
-                object_resource: 'task',
-              },
-            ],
-          },
-          error: null,
-          response: { status: 200 },
         };
       }
       return {
@@ -91,7 +76,7 @@ describe('usePermitRelationApi', () => {
 
     mockPostFn.mockImplementation(path => {
       if (path.endsWith('/implicit_grants')) {
-        return { data: { role: 'admin' }, response: { status: 200 } };
+        return { data: { role: 'admin' }, response: new Response(null, { status: 200 }) };
       }
       if (path.includes('relations')) {
         return {
@@ -102,13 +87,13 @@ describe('usePermitRelationApi', () => {
             object_resource: 'task',
           },
           error: null,
-          response: { status: 201 },
+          response: new Response(null, { status: 201 }),
         };
       } else if (path.includes('roles')) {
         return {
           data: { key: 'resourceRole', name: 'Resource Role' },
           error: null,
-          response: { status: 201 },
+          response: new Response(null, { status: 201 }),
         };
       }
       return {
@@ -118,14 +103,14 @@ describe('usePermitRelationApi', () => {
           resource: 'task',
         },
         error: null,
-        response: { status: 201 },
+        response: new Response(null, { status: 201 }),
       };
     });
 
     mockPatchFn.mockResolvedValue({
       data: { key: 'derivedRole', name: 'Derived Role' },
       error: null,
-      response: { status: 200 },
+      response: new Response(null, { status: 200 }),
     });
   });
 
@@ -155,20 +140,6 @@ describe('usePermitRelationApi', () => {
     expect(relationResult.error).toContain('Network error');
   });
 
-  it('should get resource relations', async () => {
-    const { getResourceRelations } = usePermitRelationApi();
-
-    const relationsResult = await getResourceRelations('project');
-
-    expect(mockGetFn).toHaveBeenCalledWith(
-      '/v2/schema/{proj_id}/{env_id}/resources/{resource_id}/relations',
-      { resource_id: 'project' },
-    );
-    expect(relationsResult.data).toHaveProperty('data');
-    expect(relationsResult.data.data).toHaveLength(1);
-    expect(relationsResult.data.data[0].key).toBe('parent');
-  });
-
   it('should create a relation', async () => {
     const { createRelation } = usePermitRelationApi();
 
@@ -194,6 +165,21 @@ describe('usePermitRelationApi', () => {
     expect(createResult.success).toBeTruthy();
   });
 
+  it.each(['project', 'unrelated'])('checks relation conflicts against %s', async subject => {
+    mockPostFn.mockResolvedValueOnce({ response: new Response(null, { status: 409 }) });
+    const { createRelation } = usePermitRelationApi();
+    const result = await createRelation({
+      subject_resource: 'task',
+      object_resource: subject,
+      key: 'parent',
+    });
+    expect(result.success).toBe(subject === 'project');
+    expect(mockGetFn).toHaveBeenCalledWith(
+      '/v2/schema/{proj_id}/{env_id}/resources/{resource_id}/relations/{relation_id}',
+      { resource_id: 'task', relation_id: 'parent' },
+    );
+  });
+
   it('should handle missing subject/object in createRelation', async () => {
     const { createRelation } = usePermitRelationApi();
 
@@ -212,7 +198,7 @@ describe('usePermitRelationApi', () => {
     mockGetFn.mockImplementationOnce(() => ({
       data: { key: 'resourceRole', name: 'Resource Role' },
       error: null,
-      response: { status: 200 },
+      response: new Response(null, { status: 200 }),
     }));
 
     const { checkResourceRoleExists } = usePermitRelationApi();
@@ -291,6 +277,10 @@ describe('usePermitRelationApi', () => {
   it('preserves all inheritance and skips an existing implicit grant', async () => {
     mockGetFn
       .mockResolvedValueOnce({
+        data: { key: 'parent', subject_resource: 'project' },
+        response: new Response(null, { status: 200 }),
+      })
+      .mockResolvedValueOnce({
         data: {
           key: 'taskAdmin',
           extends: ['viewer'],
@@ -301,15 +291,11 @@ describe('usePermitRelationApi', () => {
             ],
           },
         },
-        response: { status: 200 },
-      })
-      .mockResolvedValueOnce({
-        data: [{ key: 'parent', subject_resource: 'project' }],
-        response: { status: 200 },
+        response: new Response(null, { status: 200 }),
       })
       .mockResolvedValueOnce({
         data: { key: 'admin' },
-        response: { status: 200 },
+        response: new Response(null, { status: 200 }),
       });
     const { createDerivedRole } = usePermitRelationApi();
     const result = await createDerivedRole({
@@ -324,10 +310,15 @@ describe('usePermitRelationApi', () => {
   });
 
   it('aborts derived grants after an unsuccessful role lookup', async () => {
-    mockGetFn.mockResolvedValueOnce({
-      error: 'unavailable',
-      response: { status: 503 },
-    });
+    mockGetFn
+      .mockResolvedValueOnce({
+        data: { key: 'parent', subject_resource: 'project' },
+        response: new Response(null, { status: 200 }),
+      })
+      .mockResolvedValueOnce({
+        error: 'unavailable',
+        response: { status: 503 },
+      });
     const { createDerivedRole } = usePermitRelationApi();
     const result = await createDerivedRole({
       base_role: 'admin',
@@ -353,16 +344,28 @@ describe('usePermitRelationApi', () => {
     expect(derivedRoleResult.error).toContain('required');
   });
 
-  it('should handle error when creating derived role with no relations', async () => {
-    mockGetFn.mockResolvedValueOnce({ data: { key: 'errorRole' }, response: { status: 200 } });
-    mockGetFn.mockImplementationOnce(() => ({
-      data: { data: [] },
-      error: null,
-      response: { status: 200 },
-    }));
-
+  it('checks the requested relation before creating any resource roles', async () => {
+    mockGetFn.mockResolvedValueOnce({
+      error: 'missing',
+      response: new Response(null, { status: 404 }),
+    });
     const { createDerivedRole } = usePermitRelationApi();
+    const result = await createDerivedRole({
+      base_role: 'admin',
+      derived_role: 'viewer',
+      resource: 'task',
+      relation: 'missing',
+    });
+    expect(result.success).toBe(false);
+    expect(mockGetFn).toHaveBeenCalledWith(
+      '/v2/schema/{proj_id}/{env_id}/resources/{resource_id}/relations/{relation_id}',
+      { resource_id: 'task', relation_id: 'missing' },
+    );
+    expect(mockPostFn).not.toHaveBeenCalled();
+  });
 
+  it('rejects a relation returned under a different key', async () => {
+    const { createDerivedRole } = usePermitRelationApi();
     const derivedRoleResult = await createDerivedRole({
       key: 'errorRole',
       name: 'Error Role',
@@ -374,6 +377,7 @@ describe('usePermitRelationApi', () => {
 
     expect(derivedRoleResult.success).toBeFalsy();
 
-    expect(derivedRoleResult.error).toContain('No relations found');
+    expect(derivedRoleResult.error).toContain('invalid relation');
+    expect(mockPostFn).not.toHaveBeenCalled();
   });
 });

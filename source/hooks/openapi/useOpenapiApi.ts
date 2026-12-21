@@ -13,7 +13,7 @@ export const useOpenapiApi = () => {
   const { getExistingRoles, createBulkRoles } = useRolesApi();
   const { applyResourceRole } = usePermitRoleApi();
   const { getRelationByKey, createRelation, createDerivedRole } = usePermitRelationApi();
-  const { deleteUrlMappings, createUrlMappings } = usePermitUrlMappingApi();
+  const { applyUrlMappings } = usePermitUrlMappingApi();
 
   return useMemo(
     () => ({
@@ -34,8 +34,7 @@ export const useOpenapiApi = () => {
       createDerivedRole,
 
       // URL mapping operations
-      deleteUrlMappings,
-      createUrlMappings,
+      applyUrlMappings,
     }),
     [
       // Resource operations
@@ -55,8 +54,7 @@ export const useOpenapiApi = () => {
       createDerivedRole,
 
       // URL mapping operations
-      deleteUrlMappings,
-      createUrlMappings,
+      applyUrlMappings,
     ],
   );
 };

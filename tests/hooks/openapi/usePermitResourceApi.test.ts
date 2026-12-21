@@ -41,6 +41,7 @@ vi.mock('react', async () => {
     ...React,
     useCallback: fn => fn,
     useMemo: fn => fn(),
+    useState: initial => [initial, vi.fn()],
   };
 });
 
@@ -54,10 +55,7 @@ describe('usePermitResourceApi', () => {
 
     const listResult = await listResources();
 
-    expect(mockGetFn).toHaveBeenCalledWith('/v2/schema/{proj_id}/{env_id}/resources');
-    expect(listResult.data).toHaveLength(2);
-    expect(listResult.data[0].key).toBe('user');
-    expect(listResult.error).toBeNull();
+    expect([...listResult.keys()]).toEqual(['user', 'document']);
   });
 
   it('should create a resource', async () => {

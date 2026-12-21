@@ -70,6 +70,21 @@ describe('CreateSimpleWizard', () => {
     });
   });
 
+  it('passes the created resource and action to the next step in permit init', async () => {
+    const onComplete = vi.fn();
+    render(
+      <CreateSimpleWizard
+        presentResources={['document']}
+        presentActions={['read']}
+        presentRoles={['viewer|document:read']}
+        onComplete={onComplete}
+      />,
+    );
+    await vi.waitFor(() => expect(onComplete).toHaveBeenCalledWith('document', 'read'));
+    expect(onComplete).toHaveBeenCalledOnce();
+    expect(process.exit).not.toHaveBeenCalled();
+  });
+
   it('initially renders the ResourceInput component', () => {
     render(<CreateSimpleWizard />);
 

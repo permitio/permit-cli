@@ -6,7 +6,7 @@ import { AuthProvider } from '#src/components/AuthProvider.js';
 import OpenapiComponent from '#src/components/env/openapi/OpenapiComponent.js';
 
 export const description =
-  'Apply permissions policy from an OpenAPI spec using the `-x-permit` extensions.';
+  'Apply permissions policy from an OpenAPI spec using the `x-permit-*` extensions.';
 
 export const options = zod.object({
   apiKey: zod

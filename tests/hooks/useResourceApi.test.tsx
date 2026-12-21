@@ -210,6 +210,16 @@ describe('useResourceApi', () => {
     });
   });
 
+  it.each(['create', 'update'])('rejects an empty HTTP error during %s', async operation => {
+    const isUpdate = operation === 'update';
+    mockGetFn.mockResolvedValue({ data: isUpdate ? [{ key: 'test' }] : [], error: null });
+    const write = isUpdate ? mockPatchFn : mockPostFn;
+    write.mockResolvedValue({ response: new Response(null, { status: 403 }), error: null });
+    const { lastFrame } = render(<TestComponent operation="createBulk" />);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Status: error'));
+    expect(lastFrame()).toContain('HTTP 403');
+  });
+
   it('should handle errors when creating resources', async () => {
     // Mock GET success but POST error
     mockGetFn.mockResolvedValue({ data: [], error: null });

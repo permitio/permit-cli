@@ -73,26 +73,32 @@ export const useResourcesApi = () => {
 
         // Create new resources with POST
         for (const resource of newResources) {
-          const { error } = await client.POST(
+          const { error, response } = await client.POST(
             `/v2/schema/{proj_id}/{env_id}/resources`,
             undefined,
             resource,
           );
 
-          if (error) throw new Error(error);
+          if (error || response?.ok === false) {
+            throw new Error(
+              error || `Failed to create resource ${resource.key}: HTTP ${response.status}`,
+            );
+          }
         }
 
         // Update existing resources with PATCH
         for (const resource of existingResources) {
           const { key, actions, ...metadata } = resource;
 
-          const { error } = await client.PATCH(
+          const { error, response } = await client.PATCH(
             `/v2/schema/{proj_id}/{env_id}/resources/{resource_id}`,
             { resource_id: key },
             mode === 'add' ? metadata : { ...metadata, actions },
             undefined,
           );
-          if (error) throw new Error(error);
+          if (error || response?.ok === false) {
+            throw new Error(error || `Failed to update resource ${key}: HTTP ${response.status}`);
+          }
           if (mode === 'add') {
             const current = existing.get(key);
             const missing = Object.entries(actions).filter(

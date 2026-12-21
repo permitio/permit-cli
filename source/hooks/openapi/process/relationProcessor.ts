@@ -1,167 +1,75 @@
-import { HTTP_METHODS, isDuplicateError, sanitizeKey } from '#src/utils/openapiUtils.js';
-import type { ApiResponse, Operation, PathItem, RelationData } from '#src/utils/openapiUtils.js';
-import { PERMIT_EXTENSIONS } from '#src/hooks/openapi/process/openapiConstants.js';
-import type { ProcessorContext } from '#src/hooks/openapi/process/openapiConstants.js';
-import type {
-  DerivedRoleRequest,
-  DerivedRoleResponse,
-  RelationRequest,
-  RelationResponse,
-  ResourceResponse,
-} from '#src/hooks/openapi/process/apiTypes.js';
+import { HTTP_METHODS, sanitizeKey } from '#src/utils/openapiUtils.js';
+import type { PathItem, RelationData } from '#src/utils/openapiUtils.js';
+import type { usePermitResourceApi } from '#src/hooks/openapi/usePermitResourceApi.js';
+import type { usePermitRelationApi } from '#src/hooks/openapi/usePermitRelationApi.js';
 
-// Define function type signatures
-type CreateResourceFunction = (key: string, name: string) => Promise<ApiResponse<ResourceResponse>>;
-type CreateRelationFunction = (
-  relationData: RelationRequest,
-) => Promise<ApiResponse<RelationResponse>>;
-type CreateDerivedRoleFunction = (
-  derivedRoleData: DerivedRoleRequest,
-) => Promise<ApiResponse<DerivedRoleResponse>>;
-type SetProgressFunction = (message: string) => void;
+type RelationApi = ReturnType<typeof usePermitRelationApi>;
 
-// Helper function to process a single relation
-async function processRelation(
-  relationData: RelationData,
-  context: ProcessorContext,
-  services: {
-    createResource: CreateResourceFunction;
-    createRelation: CreateRelationFunction;
-    setProgress: SetProgressFunction;
-  },
-  path: string,
-): Promise<boolean> {
-  const { resources, relations, errors, warnings } = context;
-  const { createResource, createRelation, setProgress } = services;
-  try {
-    // Store original resource names for display and properly capitalized names
-    const originalSubjectResource = relationData.subject_resource;
-    const originalObjectResource = relationData.object_resource;
-
-    // Sanitize keys for API operations
-    const subjectResourceKey = sanitizeKey(originalSubjectResource);
-    const objectResourceKey = sanitizeKey(originalObjectResource);
-
-    // Prepare relation with proper naming
-    const relationKey = relationData.key || 'parent';
-    const relationName = relationData.name || 'parent';
-
-    const sanitizedRelation: RelationRequest = {
-      subject_resource: objectResourceKey,
-      object_resource: subjectResourceKey,
-      key: relationKey,
-      name: relationName,
-      description: `${originalSubjectResource} ${relationName} ${originalObjectResource}`,
-    };
-
-    // First, check if both resources exist, create if they don't
-    if (!resources.has(subjectResourceKey)) {
-      await createResource(subjectResourceKey, originalSubjectResource);
-      resources.add(subjectResourceKey);
-    }
-
-    if (!resources.has(objectResourceKey)) {
-      await createResource(objectResourceKey, originalObjectResource);
-      resources.add(objectResourceKey);
-    }
-
-    setProgress(
-      `Creating relation between ${originalSubjectResource} and ${originalObjectResource}...`,
-    );
-
-    // Add a small delay to allow resources to be registered
-    await new Promise(resolve => {
-      setTimeout(resolve, 500);
-    });
-
-    // Create the relation - with swapped subject/object
-    const relationResult = await createRelation(sanitizedRelation);
-
-    if (relationResult.error) {
-      if (isDuplicateError(relationResult.error)) {
-        const warningMsg = `Relation already exists, skipping creation`;
-        warnings.push(warningMsg);
-      } else {
-        const errorMsg = `Failed to create relation at ${path}: ${JSON.stringify(relationResult.error)}`;
-        errors.push(errorMsg);
-        return false;
-      }
-    }
-
-    const relationMapKey = `${subjectResourceKey}:${relationKey}:${objectResourceKey}`;
-    relations.set(
-      relationMapKey,
-      JSON.stringify({
-        subject_resource: subjectResourceKey,
-        object_resource: objectResourceKey,
-        key: relationKey,
-        name: relationName,
-        description: `${originalSubjectResource} ${relationName} ${originalObjectResource}`,
-      }),
-    );
-
-    return true;
-  } catch (relationError) {
-    const errorMsg = `Error creating relation at ${path}: ${relationError}`;
-    errors.push(errorMsg);
-    return false;
-  }
-}
-
+/** Create both endpoints before deriving roles from a path or operation relation. */
 export async function processRelations(
-  context: ProcessorContext,
-  pathItems: Record<string, PathItem>,
-  createResource: CreateResourceFunction,
-  createRelation: CreateRelationFunction,
-  setProgress: SetProgressFunction,
+  resources: Set<string>,
+  paths: Record<string, PathItem>,
+  createResource: ReturnType<typeof usePermitResourceApi>['createResource'],
+  createRelation: RelationApi['createRelation'],
+  setProgress: (message: string) => void,
 ) {
-  const services = { createResource, createRelation, setProgress };
-
-  for (const [, pathItem] of Object.entries(pathItems || {})) {
-    if (!pathItem || typeof pathItem !== 'object') continue;
-
-    const typedPathItem = pathItem as PathItem;
-
-    const rawResource = typedPathItem[PERMIT_EXTENSIONS.RESOURCE];
-    if (!rawResource) continue;
-
-    const pathLevelRelation = typedPathItem[PERMIT_EXTENSIONS.RELATION];
-    if (pathLevelRelation && typeof pathLevelRelation === 'object') {
-      await processRelation(pathLevelRelation, context, services, 'path-level');
-    }
-
-    // Then check operations for relations (existing behavior)
-    for (const method of HTTP_METHODS) {
-      const operation = typedPathItem[method] as Operation | undefined;
-      if (!operation) continue;
-
-      // Process relation
-      const relation = operation[PERMIT_EXTENSIONS.RELATION];
-      if (relation && typeof relation === 'object') {
-        await processRelation(relation, context, services, `operation-level [${method}]`);
+  const created = new Set<string>();
+  async function apply(relation: RelationData) {
+    const { subject_resource: subject, object_resource: object } = relation;
+    const key = relation.key || 'parent';
+    const name = relation.name || 'parent';
+    const identity = [sanitizeKey(subject), key, sanitizeKey(object)].join(':');
+    if (created.has(identity)) return;
+    for (const endpoint of [subject, object]) {
+      const resource = sanitizeKey(endpoint);
+      if (!resource) throw new Error(`Missing resource for relation ${key}`);
+      if (resources.has(resource)) continue;
+      const { error, response } = await createResource(resource, endpoint);
+      if (error || !response.ok) {
+        throw new Error(`Failed to create resource ${resource}: ${error || response.status}`);
       }
+      resources.add(resource);
     }
+    setProgress(`Creating relation between ${subject} and ${object}...`);
+    const result = await createRelation({
+      subject_resource: sanitizeKey(object),
+      object_resource: sanitizeKey(subject),
+      key,
+      name,
+      description: `${subject} ${name} ${object}`,
+    });
+    if (!result.success) {
+      throw new Error(`Failed to create relation ${key}: ${result.error || result.status}`);
+    }
+    created.add(identity);
   }
 
-  return context;
+  for (const path of Object.values(paths)) {
+    if (!path?.['x-permit-resource']) continue;
+    if (path['x-permit-relation']) await apply(path['x-permit-relation']);
+    for (const method of HTTP_METHODS) {
+      const relation = path[method]?.['x-permit-relation'];
+      if (relation) await apply(relation);
+    }
+  }
 }
 
 export async function processDerivedRoles(
-  pathItems: Record<string, PathItem>,
-  createDerivedRole: CreateDerivedRoleFunction,
+  paths: Record<string, PathItem>,
+  createDerivedRole: RelationApi['createDerivedRole'],
 ) {
-  for (const path of Object.values(pathItems)) {
+  for (const path of Object.values(paths)) {
     for (const method of HTTP_METHODS) {
-      const role = path?.[method]?.[PERMIT_EXTENSIONS.DERIVED_ROLE];
+      const role = path?.[method]?.['x-permit-derived-role'];
       if (!role || typeof role !== 'object') continue;
-      const resource = sanitizeKey(role.resource || path[PERMIT_EXTENSIONS.RESOURCE] || '');
+      const resource = sanitizeKey(role.resource || path['x-permit-resource'] || '');
       const result = await createDerivedRole({
         base_role: role.base_role,
         derived_role: role.derived_role,
         resource,
         relation: role.relation || 'parent',
       });
-      if (result.error) {
+      if (!result.success) {
         const reason =
           typeof result.error === 'string' ? result.error : JSON.stringify(result.error);
         throw new Error(`Failed to derive role ${resource}:${role.derived_role}: ${reason}`);

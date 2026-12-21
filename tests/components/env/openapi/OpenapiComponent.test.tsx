@@ -1,7 +1,7 @@
 import React from 'react';
 import { render } from 'ink-testing-library';
 import { Text } from 'ink';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpenapiComponent from '#src/components/env/openapi/OpenapiComponent';
 
 // Set up state control
@@ -55,6 +55,10 @@ const wait = ms =>
   });
 
 describe('OpenapiComponent', () => {
+  const originalExitCode = process.exitCode;
+  afterEach(() => {
+    process.exitCode = originalExitCode;
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     formSubmitHandler = null;
@@ -118,6 +122,7 @@ describe('OpenapiComponent', () => {
     expect(lastFrame()).toContain('OpenapiResults:');
     expect(lastFrame()).toContain('error');
     expect(lastFrame()).toContain('Test error message');
+    expect(process.exitCode).toBe(1);
   });
 
   it('should handle success states correctly', async () => {
