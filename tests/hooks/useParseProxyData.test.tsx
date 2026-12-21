@@ -1,8 +1,7 @@
 import React from 'react';
 import { Text } from 'ink';
-import { render } from 'ink-testing-library';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import delay from 'delay';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useParseProxyData } from '#src/hooks/useParseProxyData.js';
 
@@ -34,6 +33,8 @@ function TestComponent({
 }
 
 describe('useParseProxyData', () => {
+  afterEach(cleanup);
+
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -191,7 +192,6 @@ describe('useParseProxyData', () => {
       expect(lastFrame()).toContain('key: orig');
 
       updateFn!('new-key');
-      await delay(0);
 
       rerender(
         <TestComponent

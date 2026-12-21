@@ -48,7 +48,7 @@ describe('CreateSimpleWizard', () => {
   });
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
 
     // Setup default mocks
@@ -147,8 +147,7 @@ describe('CreateSimpleWizard', () => {
     await vi.waitFor(() => expect(RoleInput).toHaveBeenCalled());
 
     // Setup a promise that won't resolve immediately
-    mockCreateBulkResources.mockReturnValue(new Promise(() => {}));
-    mockCreateBulkRoles.mockReturnValue(new Promise(() => {}));
+    mockCreateBulkResources.mockReturnValueOnce(new Promise(() => {}));
 
     // Complete the role step
     const onCompleteRoles = vi.mocked(RoleInput).mock.calls[0][0].onComplete;

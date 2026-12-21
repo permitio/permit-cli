@@ -1,3 +1,4 @@
+import { writeInput } from '#tests/utils/writeInput.js';
 import { PassThrough } from 'node:stream';
 import React from 'react';
 import { render as renderInk } from 'ink';
@@ -291,7 +292,7 @@ describe('API Users Commands', () => {
       );
       await vi.waitFor(() => expect(lastFrame()).toContain('reader'));
       expect(fetch).toHaveBeenCalledTimes(1);
-      stdin.write('\r');
+      await writeInput(stdin, '\r');
       await vi.waitFor(() => expect(lastFrame()).toContain('User Synced Successfully'));
       expect(lastFrame()).toContain('reader');
       expect(fetch).toHaveBeenCalledTimes(2);

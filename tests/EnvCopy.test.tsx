@@ -1,4 +1,4 @@
-import { setImmediate } from 'node:timers/promises';
+import { writeInput } from '#tests/utils/writeInput.js';
 import React from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -76,12 +76,11 @@ async function finished(view: ReturnType<typeof render>, code: number) {
 
 async function answer(view: ReturnType<typeof render>, prompt: string, input = '') {
   await vi.waitFor(() => expect(view.lastFrame()).toContain(prompt));
-  await setImmediate();
   if (input) {
-    view.stdin.write(input);
+    await writeInput(view.stdin, input);
     await vi.waitFor(() => expect(view.lastFrame()).toContain(input));
   }
-  view.stdin.write('\r');
+  await writeInput(view.stdin, '\r');
 }
 
 beforeEach(() => {

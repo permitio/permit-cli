@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import useExecCommand from '#src/hooks/useExecCommand.js';
 import { Box, Text } from 'ink';
@@ -61,6 +61,7 @@ describe('useExecCommand', () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.restoreAllMocks();
   });
 
@@ -73,11 +74,7 @@ describe('useExecCommand', () => {
     const { lastFrame } = render(<TestComponent command="test command" />);
 
     // Wait for the component to update
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
-    expect(lastFrame()).toContain('Output: stdout: command output');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Output: stdout: command output'));
     expect(mockedExec).toHaveBeenCalledWith(
       'test command',
       expect.any(Object),
@@ -94,11 +91,7 @@ describe('useExecCommand', () => {
     const { lastFrame } = render(<TestComponent command="failing command" />);
 
     // Wait for the component to update
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
-    expect(lastFrame()).toContain('Error: Command failed');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Error: Command failed'));
   });
 
   it('passes timeout option to exec', async () => {
@@ -112,11 +105,7 @@ describe('useExecCommand', () => {
     );
 
     // Wait for the component to update
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
-    expect(lastFrame()).toContain('stdout: timeout: 5000');
+    await vi.waitFor(() => expect(lastFrame()).toContain('stdout: timeout: 5000'));
     expect(mockedExec).toHaveBeenCalledWith(
       'test command',
       expect.objectContaining({ timeout: 5000 }),

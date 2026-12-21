@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { render } from 'ink-testing-library';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import useGitOpsCloneApi from '#src/hooks/useGitopsCloneApi.js';
 import useClient from '#src/hooks/useClient.js';
 import { Box, Text } from 'ink';
@@ -13,7 +13,7 @@ vi.mock('#src/hooks/useClient.js', () => ({
 // Test component to use the hook
 const TestComponent = ({ projectId, apiKey }: { projectId: string; apiKey?: string }) => {
   const { fetchActivePolicyRepo } = useGitOpsCloneApi();
-  const [repo, setRepo] = useState<string | null>(null);
+  const [repo, setRepo] = useState<string | null>();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -46,6 +46,8 @@ describe('useGitOpsCloneApi', () => {
     GET: vi.fn(),
   };
 
+  afterEach(cleanup);
+
   beforeEach(() => {
     vi.resetAllMocks();
     (useClient as any).mockReturnValue({
@@ -62,12 +64,10 @@ describe('useGitOpsCloneApi', () => {
 
     const { lastFrame } = render(<TestComponent projectId="test-project" />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('Repository: https://github.com/example/repo.git'),
+    );
     expect(mockAuthenticatedClient.GET).toHaveBeenCalledWith('/v2/projects/{proj_id}/repos/active');
-    expect(lastFrame()).toContain('Repository: https://github.com/example/repo.git');
   });
 
   it('converts SSH URL to HTTPS URL', async () => {
@@ -78,11 +78,9 @@ describe('useGitOpsCloneApi', () => {
 
     const { lastFrame } = render(<TestComponent projectId="test-project" />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
-    expect(lastFrame()).toContain('Repository: https://github.com/example/repo');
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('Repository: https://github.com/example/repo'),
+    );
   });
 
   it('handles API error', async () => {
@@ -93,11 +91,9 @@ describe('useGitOpsCloneApi', () => {
 
     const { lastFrame } = render(<TestComponent projectId="test-project" />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
-    expect(lastFrame()).toContain('Error: Failed to fetch Active policy Repository: API Error');
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('Error: Failed to fetch Active policy Repository: API Error'),
+    );
   });
 
   it('returns null when no repository data is available', async () => {
@@ -108,11 +104,7 @@ describe('useGitOpsCloneApi', () => {
 
     const { lastFrame } = render(<TestComponent projectId="test-project" />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
-    expect(lastFrame()).toContain('No repository found');
+    await vi.waitFor(() => expect(lastFrame()).toContain('No repository found'));
   });
 
   it('handles invalid SSH URL format', async () => {
@@ -123,11 +115,7 @@ describe('useGitOpsCloneApi', () => {
 
     const { lastFrame } = render(<TestComponent projectId="test-project" />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
-    expect(lastFrame()).toContain('Error: Invalid SSH URL format');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Error: Invalid SSH URL format'));
   });
 
   it('handles SSH URL without proper separator', async () => {
@@ -138,11 +126,7 @@ describe('useGitOpsCloneApi', () => {
 
     const { lastFrame } = render(<TestComponent projectId="test-project" />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
-    expect(lastFrame()).toContain('Error: Invalid SSH URL format');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Error: Invalid SSH URL format'));
   });
 
   it('handles non-SSH URL correctly', async () => {
@@ -153,10 +137,6 @@ describe('useGitOpsCloneApi', () => {
 
     const { lastFrame } = render(<TestComponent projectId="test-project" />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-
-    expect(lastFrame()).toContain('Repository: not-a-git-url');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Repository: not-a-git-url'));
   });
 });

@@ -33,6 +33,7 @@ describe('RoleInput', () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it('renders with dynamic placeholder', () => {
@@ -58,9 +59,6 @@ describe('RoleInput', () => {
       />,
     );
     globalThis.textInputHandlers.onSubmit('admin|users:create|posts:read');
-    await new Promise(definition => {
-      setTimeout(definition, 50);
-    });
     expect(mockOnComplete).toHaveBeenCalledWith([
       {
         key: 'admin',
@@ -80,9 +78,6 @@ describe('RoleInput', () => {
       />,
     );
     globalThis.textInputHandlers.onSubmit('editor|posts');
-    await new Promise(definition => {
-      setTimeout(definition, 50);
-    });
     expect(mockOnComplete).toHaveBeenCalledWith([
       {
         key: 'editor',
@@ -101,9 +96,6 @@ describe('RoleInput', () => {
       />,
     );
     globalThis.textInputHandlers.onSubmit('admin|users:create,editor|posts:read');
-    await new Promise(definition => {
-      setTimeout(definition, 50);
-    });
     expect(mockOnComplete).toHaveBeenCalledWith([
       {
         key: 'admin',
@@ -127,11 +119,8 @@ describe('RoleInput', () => {
       />,
     );
     globalThis.textInputHandlers.onSubmit('123bad|users:create');
-    await new Promise(definition => {
-      setTimeout(definition, 50);
-    });
+    await vi.waitFor(() => expect(lastFrame()).toContain('Invalid role key: 123bad'));
     expect(mockOnComplete).not.toHaveBeenCalled();
-    expect(lastFrame()).toContain('Invalid role key: 123bad');
   });
 
   it('rejects invalid resource', async () => {
@@ -143,11 +132,10 @@ describe('RoleInput', () => {
       />,
     );
     globalThis.textInputHandlers.onSubmit('admin|invalid:create');
-    await new Promise(definition => {
-      setTimeout(definition, 50);
-    });
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('Invalid resource in permission: invalid:create'),
+    );
     expect(mockOnComplete).not.toHaveBeenCalled();
-    expect(lastFrame()).toContain('Invalid resource in permission: invalid:create');
   });
 
   it('rejects invalid action', async () => {
@@ -159,11 +147,10 @@ describe('RoleInput', () => {
       />,
     );
     globalThis.textInputHandlers.onSubmit('admin|users:fly');
-    await new Promise(definition => {
-      setTimeout(definition, 50);
-    });
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('Invalid action in permission: users:fly'),
+    );
     expect(mockOnComplete).not.toHaveBeenCalled();
-    expect(lastFrame()).toContain('Invalid action in permission: users:fly');
   });
 
   it('accepts existing roles', async () => {
@@ -176,9 +163,6 @@ describe('RoleInput', () => {
       />,
     );
     globalThis.textInputHandlers.onSubmit('admin|users:create');
-    await new Promise(definition => {
-      setTimeout(definition, 50);
-    });
     expect(mockOnComplete).toHaveBeenCalledWith([
       {
         key: 'admin',
@@ -197,10 +181,9 @@ describe('RoleInput', () => {
       />,
     );
     globalThis.textInputHandlers.onSubmit('admin');
-    await new Promise(definition => {
-      setTimeout(definition, 50);
-    });
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('Role must have at least one resource or resource:action'),
+    );
     expect(mockOnComplete).not.toHaveBeenCalled();
-    expect(lastFrame()).toContain('Role must have at least one resource or resource:action');
   });
 });

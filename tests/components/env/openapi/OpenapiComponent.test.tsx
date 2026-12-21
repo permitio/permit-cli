@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import { Text } from 'ink';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpenapiComponent from '#src/components/env/openapi/OpenapiComponent';
@@ -48,15 +48,10 @@ vi.mock('#src/components/env/openapi/OpenapiResults', () => ({
   ),
 }));
 
-// Helper for waiting
-const wait = ms =>
-  new Promise(resolve => {
-    setTimeout(resolve, ms);
-  });
-
 describe('OpenapiComponent', () => {
   const originalExitCode = process.exitCode;
   afterEach(() => {
+    cleanup();
     process.exitCode = originalExitCode;
   });
   beforeEach(() => {
@@ -73,11 +68,10 @@ describe('OpenapiComponent', () => {
     expect(lastFrame()).toContain('OpenapiForm Mock');
   });
 
-  it('should render the form initially with provided specFile', async () => {
+  it('starts processing a supplied specFile', async () => {
     const { lastFrame, rerender } = render(<OpenapiComponent specFile="./test.json" />);
 
-    // Wait for useEffect to run and trigger processSpec
-    await wait(10);
+    await vi.waitFor(() => expect(mockProcessSpec).toHaveBeenCalledOnce());
 
     // Manually trigger state changes
     statusSetter('loading');
@@ -109,8 +103,7 @@ describe('OpenapiComponent', () => {
   it('should handle error states correctly', async () => {
     const { lastFrame, rerender } = render(<OpenapiComponent specFile="./test.json" />);
 
-    // Wait for initial render and useEffect
-    await wait(10);
+    await vi.waitFor(() => expect(mockProcessSpec).toHaveBeenCalledOnce());
 
     // Manually trigger error state
     statusSetter('error');
@@ -128,8 +121,7 @@ describe('OpenapiComponent', () => {
   it('should handle success states correctly', async () => {
     const { lastFrame, rerender } = render(<OpenapiComponent specFile="./test.json" />);
 
-    // Wait for initial render and useEffect
-    await wait(10);
+    await vi.waitFor(() => expect(mockProcessSpec).toHaveBeenCalledOnce());
 
     // Manually trigger success state
     statusSetter('success');
@@ -146,8 +138,7 @@ describe('OpenapiComponent', () => {
   it('should update progress messages correctly', async () => {
     const { lastFrame, rerender } = render(<OpenapiComponent specFile="./test.json" />);
 
-    // Wait for initial render and useEffect
-    await wait(10);
+    await vi.waitFor(() => expect(mockProcessSpec).toHaveBeenCalledOnce());
 
     // First progress update
     progressSetter('Processing resources...');

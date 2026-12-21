@@ -1,8 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import EnvironmentSelection from '#src/components/EnvironmentSelection.js';
-import delay from 'delay';
 
 vi.mock('keytar', () => {
   const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
@@ -31,7 +30,7 @@ vi.mock('#src/hooks/useAuthApi', () => ({
 }));
 
 vi.mock('#src/hooks/useEnvironmentApi', () => ({
-  useEnvironmentApi: () => ({
+  useEnvironmentApi: vi.fn().mockReturnValue({
     getEnvironment: vi.fn().mockResolvedValue({
       data: {
         name: 'Test Env',
@@ -43,7 +42,7 @@ vi.mock('#src/hooks/useEnvironmentApi', () => ({
 }));
 
 vi.mock('#src/hooks/useOrganisationApi', () => ({
-  useOrganisationApi: () => ({
+  useOrganisationApi: vi.fn().mockReturnValue({
     getOrg: vi.fn().mockResolvedValue({
       data: {
         name: 'Test Org',
@@ -54,7 +53,7 @@ vi.mock('#src/hooks/useOrganisationApi', () => ({
 }));
 
 vi.mock('#src/hooks/useApiKeyApi', () => ({
-  useApiKeyApi: () => ({
+  useApiKeyApi: vi.fn().mockReturnValue({
     getApiKeyScope: vi.fn().mockResolvedValue({
       data: {
         environment_id: 'env1',
@@ -72,12 +71,13 @@ vi.mock('#src/hooks/useApiKeyApi', () => ({
 }));
 
 describe('EnvironmentSelection', () => {
+  afterEach(cleanup);
+
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('should handle the where the scope has environment_id and project_id', async () => {
-    await delay(100);
+  it('completes once with an environment-scoped key', async () => {
     const onComplete = vi.fn();
     const onError = vi.fn();
 
@@ -85,7 +85,7 @@ describe('EnvironmentSelection', () => {
       <EnvironmentSelection accessToken="test-token" onComplete={onComplete} onError={onError} />,
     );
 
-    await delay(100);
+    await vi.waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
     expect(onError).not.toHaveBeenCalled();
     expect(onComplete).toHaveBeenCalledWith(
       { label: 'Test Org', value: 'org1' },

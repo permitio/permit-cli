@@ -31,6 +31,7 @@ describe('ResourceInput', () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it('renders with placeholder', () => {
@@ -43,9 +44,6 @@ describe('ResourceInput', () => {
   it('submits valid resources', async () => {
     render(<ResourceInput onComplete={mockOnComplete} />);
     globalThis.textInputHandlers.onSubmit('posts,comments');
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
     expect(mockOnComplete).toHaveBeenCalledWith([
       { key: 'posts', name: 'posts', actions: {} },
       { key: 'comments', name: 'comments', actions: {} },
@@ -55,20 +53,14 @@ describe('ResourceInput', () => {
   it('shows error for invalid resource keys', async () => {
     const { lastFrame } = render(<ResourceInput onComplete={mockOnComplete} />);
     globalThis.textInputHandlers.onSubmit('posts, 123bad');
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    expect(lastFrame()).toContain('Invalid resource keys: 123bad');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Invalid resource keys: 123bad'));
     expect(mockOnComplete).not.toHaveBeenCalled();
   });
 
   it('shows error if no resources entered', async () => {
     const { lastFrame } = render(<ResourceInput onComplete={mockOnComplete} />);
     globalThis.textInputHandlers.onSubmit('   ');
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    expect(lastFrame()).toContain('Posts, Comments, Authors');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Posts, Comments, Authors'));
     expect(mockOnComplete).not.toHaveBeenCalled();
   });
 
@@ -85,9 +77,6 @@ describe('ResourceInput', () => {
     globalThis.textInputHandlers.onSubmit('');
     // Simulate user pressing Enter again (input now equals placeholder)
     globalThis.textInputHandlers.onSubmit('posts, comments, authors');
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
     expect(mockOnComplete).toHaveBeenCalledWith([
       { key: 'posts', name: 'posts', actions: {} },
       { key: 'comments', name: 'comments', actions: {} },
@@ -99,9 +88,6 @@ describe('ResourceInput', () => {
     mockGetExistingResources.mockResolvedValue(new Set(['posts']));
     render(<ResourceInput onComplete={mockOnComplete} />);
     globalThis.textInputHandlers.onSubmit('posts,comments');
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
     expect(mockOnComplete).toHaveBeenCalledWith([
       { key: 'posts', name: 'posts', actions: {} },
       { key: 'comments', name: 'comments', actions: {} },
@@ -111,11 +97,9 @@ describe('ResourceInput', () => {
   it('clears input after successful submission', async () => {
     const { lastFrame } = render(<ResourceInput onComplete={mockOnComplete} />);
     globalThis.textInputHandlers.onChange('posts');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Input: posts'));
     globalThis.textInputHandlers.onSubmit('posts');
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    // Input should be empty after successful submission
-    expect(lastFrame()).toContain('Input:');
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/Input:\s*$/u));
+    expect(mockOnComplete).toHaveBeenCalledOnce();
   });
 });

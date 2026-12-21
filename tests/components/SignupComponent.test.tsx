@@ -1,4 +1,4 @@
-import { setImmediate } from 'node:timers/promises';
+import { writeInput } from '#tests/utils/writeInput.js';
 import React from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,7 +34,7 @@ describe('SignupComponent', () => {
 
     expect(lastFrame()).toContain('Welcome! Create your Workspace');
     expect(lastFrame()).toContain('Use the default organization name: Demo Workspace');
-    stdin.write('y');
+    await writeInput(stdin, 'y');
 
     await vi.waitFor(() => expect(lastFrame()).toContain('Organization: Demo_Workspace created'));
     expect(mockCreateOrg.mock.calls).toEqual([
@@ -47,12 +47,11 @@ describe('SignupComponent', () => {
       <SignupComponent accessToken="mock-access-token" onSuccess={mockOnSuccess} />,
     );
 
-    stdin.write('n');
+    await writeInput(stdin, 'n');
     await vi.waitFor(() => expect(lastFrame()).toContain('Enter your organization name'));
-    await setImmediate();
-    stdin.write('custom-org');
+    await writeInput(stdin, 'custom-org');
     await vi.waitFor(() => expect(lastFrame()).toContain('custom-org'));
-    stdin.write('\r');
+    await writeInput(stdin, '\r');
 
     await vi.waitFor(() => expect(lastFrame()).toContain('Organization: customorg created'));
     expect(mockCreateOrg.mock.calls).toEqual([
@@ -66,7 +65,7 @@ describe('SignupComponent', () => {
       <SignupComponent accessToken="mock-access-token" onSuccess={mockOnSuccess} />,
     );
 
-    stdin.write('y');
+    await writeInput(stdin, 'y');
     await vi.waitFor(() => expect(lastFrame()).toContain('Creating your organization'));
     expect(mockOnSuccess).not.toHaveBeenCalled();
   });
@@ -78,7 +77,7 @@ describe('SignupComponent', () => {
       <SignupComponent accessToken="mock-access-token" onSuccess={mockOnSuccess} />,
     );
 
-    stdin.write('y');
+    await writeInput(stdin, 'y');
     await vi.waitFor(() => expect(lastFrame()).toContain('Mock error'));
     expect(mockOnSuccess).not.toHaveBeenCalled();
   });
@@ -88,7 +87,7 @@ describe('SignupComponent', () => {
       <SignupComponent accessToken="mock-access-token" onSuccess={mockOnSuccess} />,
     );
 
-    stdin.write('y');
+    await writeInput(stdin, 'y');
     await vi.waitFor(() => expect(mockOnSuccess).toHaveBeenCalledOnce());
   });
 });

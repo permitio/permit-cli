@@ -1,8 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import Logout from '#src/commands/logout';
-import delay from 'delay';
 
 vi.mock('keytar', () => {
   const keytar = {
@@ -13,6 +12,11 @@ vi.mock('keytar', () => {
   return { ...keytar, default: keytar };
 });
 describe('Logout', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
   beforeEach(() => {
     vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
   });
@@ -21,8 +25,6 @@ describe('Logout', () => {
     const { lastFrame } = render(<Logout />);
     // Ensure initial loading text is displayed
     expect(lastFrame()).toMatch(/Cleaning session.../u);
-    await delay(50);
-    // Ensure process.exit was called with 0
-    expect(process.exit).toHaveBeenCalledWith(0);
+    await vi.waitFor(() => expect(process.exit).toHaveBeenCalledWith(0));
   });
 });

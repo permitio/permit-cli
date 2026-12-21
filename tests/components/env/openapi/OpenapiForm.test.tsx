@@ -1,9 +1,12 @@
+import { writeInput } from '#tests/utils/writeInput.js';
 import React from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { render } from 'ink-testing-library';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from 'ink-testing-library';
 import OpenapiForm from '#src/components/env/openapi/OpenapiForm.js';
 
 describe('OpenapiForm', () => {
+  afterEach(cleanup);
+
   it('should render the input form with correct label', () => {
     const { lastFrame } = render(
       <OpenapiForm inputPath="" setInputPath={() => {}} onSubmit={() => {}} />,
@@ -20,17 +23,16 @@ describe('OpenapiForm', () => {
     expect(lastFrame()).toContain('/path/to/file.json');
   });
 
-  it('should use TextInput to handle typing', () => {
-    // Instead of testing stdin directly, we'll verify the component is set up correctly
+  it('should use TextInput to handle typing', async () => {
     const setInputPathMock = vi.fn();
-    const { lastFrame } = render(
+    const { stdin } = render(
       <OpenapiForm inputPath="" setInputPath={setInputPathMock} onSubmit={() => {}} />,
     );
-
-    expect(lastFrame()).toContain('Enter the path to your OpenAPI spec file');
+    await writeInput(stdin, 'spec.json');
+    await vi.waitFor(() => expect(setInputPathMock).toHaveBeenCalledWith('spec.json'));
   });
 
-  it('should call onSubmit when pressing enter', () => {
+  it('should call onSubmit when pressing enter', async () => {
     const onSubmitMock = vi.fn();
     const { stdin } = render(
       <OpenapiForm
@@ -40,10 +42,9 @@ describe('OpenapiForm', () => {
       />,
     );
 
-    // Simulate pressing enter
-    stdin.write('\r');
+    await writeInput(stdin, '\r');
 
-    expect(onSubmitMock).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(onSubmitMock).toHaveBeenCalledTimes(1));
   });
 
   it('should show placeholder text when input is empty', () => {

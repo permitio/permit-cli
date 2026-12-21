@@ -1,3 +1,4 @@
+import { writeInput } from '#tests/utils/writeInput.js';
 import { setImmediate } from 'node:timers/promises';
 import { cleanup, render } from 'ink-testing-library';
 import React from 'react';
@@ -40,21 +41,16 @@ describe('Template application', () => {
     const { stdin, lastFrame } = render(
       <PolicyStepComponent onComplete={onComplete} onError={vi.fn()} />,
     );
-    await vi.waitFor(() => expect(stdin.listenerCount('readable')).toBeGreaterThan(0));
-    stdin.write('\u001B[B');
+    await writeInput(stdin, '\u001B[B');
     await vi.waitFor(() => expect(lastFrame()).toMatch(/❯\s*Apply a bundled/u));
-    await setImmediate();
-    stdin.write('\r');
+    await writeInput(stdin, '\r');
     await vi.waitFor(() => expect(lastFrame()).toContain('blogging-platform'));
-    await setImmediate();
-    stdin.write('\u001B[B');
+    await writeInput(stdin, '\u001B[B');
     await vi.waitFor(() => expect(lastFrame()).toMatch(/❯\s*blogging-platform/u));
-    await setImmediate();
-    stdin.write('\r');
+    await writeInput(stdin, '\r');
     await vi.waitFor(() => expect(lastFrame()).toContain('Press Enter'));
     expect(writes).toContain('/v2/facts/project/env/set_rules');
-    await setImmediate();
-    stdin.write('\r');
+    await writeInput(stdin, '\r');
     await vi.waitFor(() => expect(onComplete).toHaveBeenCalledWith('create', 'Comment'));
   });
 
