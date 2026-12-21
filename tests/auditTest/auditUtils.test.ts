@@ -106,8 +106,16 @@ describe('target decisions', () => {
     expect(readPdpDecision({ [name]: 1 })).toBeUndefined();
   });
 
-  it('only accepts aliases when they agree', () => {
+  it('reads an explicit allow when the deprecated PDP result defaults to false', () => {
     expect(readPdpDecision({ allow: false, result: false })).toBe(false);
-    expect(readPdpDecision({ allow: true, result: false })).toBeUndefined();
+    expect(readPdpDecision({ allow: true, result: false })).toBe(true);
+  });
+
+  it('rejects other conflicting aliases and malformed decisions', () => {
+    expect(readPdpDecision({ allow: true, allowed: false })).toBeUndefined();
+    expect(readPdpDecision({ allow: true, allowed: false, result: false })).toBeUndefined();
+    expect(readPdpDecision({ allow: false, result: true })).toBeUndefined();
+    expect(readPdpDecision({ allowed: true, result: false })).toBeUndefined();
+    expect(readPdpDecision({ allow: 'true', result: false })).toBeUndefined();
   });
 });

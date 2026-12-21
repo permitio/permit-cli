@@ -92,6 +92,19 @@ describe('permit test generate e2e', () => {
     await vi.waitFor(() => expect(process.exitCode).toBe(0));
   });
 
+  it('provisions distinct email addresses accepted by the user API', async () => {
+    generate({ dryRun: false });
+    await vi.waitFor(() => expect(process.exitCode).toBe(0));
+    const addresses = writes
+      .filter(write => write.endpoint === 'users')
+      .map(write => write.body.email);
+    expect(addresses).toHaveLength(2);
+    expect(new Set(addresses).size).toBe(2);
+    for (const address of addresses) {
+      expect(address).toMatch(/^[a-zA-Z0-9-]{1,64}@example\.com$/u);
+    }
+  });
+
   it.each([{ models: ['ABAC', 'RBAC'] }, { models: ['RBAC', 'ABAC', 'ABAC'] }])(
     'combines $models once, including second-page grants',
     async ({ models }) => {

@@ -30,8 +30,9 @@ interface Check {
 
 function makeUser(role?: string) {
   const [firstName = '', lastName = ''] = randomName('', ' ').split(' ');
-  const key = `${firstName + lastName}-${randomUUID()}`;
-  return { key, firstName, lastName, email: `${key}@example.test`, roles: role ? [role] : [] };
+  const id = randomUUID();
+  const key = `${firstName + lastName}-${id}`;
+  return { key, firstName, lastName, email: `${id}@example.com`, roles: role ? [role] : [] };
 }
 
 function compileGrant(

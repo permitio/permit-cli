@@ -103,6 +103,18 @@ describe('audit replay', () => {
     expect(checks).toHaveLength(1);
   });
 
+  it.each([true, false])(
+    'uses the PDP allow decision when result defaults to false',
+    async original => {
+      details = { ...entry, decision: original };
+      page = { data: [details] };
+      decision = { allow: true, result: false };
+      const output = await run();
+      expect(output).toContain(original ? 'All decisions match' : 'Differences found');
+      expect(process.exitCode).toBe(original ? 0 : 1);
+    },
+  );
+
   it.each([{}, null, { allow: 'false' }, { allow: false, result: true }])(
     'never reports a malformed reply as a denial',
     async reply => {

@@ -133,7 +133,7 @@ export function readAuditDecision(summary: unknown, detail: unknown) {
   };
 }
 
-/** A denial must be explicit. Conflicting aliases make the answer unusable. */
+/** Read an explicit Boolean decision without treating missing or malformed data as a denial. */
 export function readPdpDecision(value: unknown): boolean | undefined {
   const parsed = z
     .object({
@@ -143,7 +143,10 @@ export function readPdpDecision(value: unknown): boolean | undefined {
     })
     .safeParse(value);
   if (!parsed.success) return undefined;
+  // The Rust PDP defaults its deprecated result field to false even when allow is true.
+  const { allow, allowed, result } = parsed.data;
+  if (allow === true && result === false && allowed !== false) return true;
   const decisions = new Set(Object.values(parsed.data));
   if (decisions.size !== 1) return undefined;
-  return parsed.data.allow ?? parsed.data.allowed ?? parsed.data.result;
+  return allow ?? allowed ?? result;
 }
