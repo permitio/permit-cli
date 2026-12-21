@@ -14,6 +14,7 @@ const tenant = z.object({
   attributes,
 });
 const user = z.object({
+  id: key.optional(),
   key,
   email: z.string().nullish(),
   first_name: z.string().nullish(),
@@ -27,6 +28,7 @@ const assignment = z.object({
   tenant_id: key.optional(),
   role: key,
   user: key,
+  user_id: key.optional(),
   resource_instance: key.nullish(),
   resource_instance_id: key.nullish(),
 });
@@ -40,7 +42,7 @@ const resource = z.object({
 
 type Item =
   | { group: 'tenants'; body: Omit<z.infer<typeof tenant>, 'id'> }
-  | { group: 'users'; body: Omit<z.infer<typeof user>, 'associated_tenants'> }
+  | { group: 'users'; body: Omit<z.infer<typeof user>, 'id' | 'associated_tenants'> }
   | { group: 'resourceInstances'; body: Omit<z.infer<typeof instance>, 'id'> }
   | { group: 'relationshipTuples'; body: z.infer<typeof tuple> }
   | {
@@ -75,6 +77,27 @@ function membershipKey(userKey: string, tenantKey: string) {
   return JSON.stringify([userKey, tenantKey]);
 }
 
+function resolveGrantKey(
+  kind: 'user' | 'tenant' | 'instance',
+  keys: Map<string, string>,
+  id: string | null | undefined,
+  value: string | null | undefined,
+) {
+  const resolved = keys.get(id ?? '');
+  const ref = value && (keys.get(value) ?? value);
+  const shortKey =
+    kind === 'instance' && resolved ? resolved.slice(resolved.indexOf(':') + 1) : undefined;
+  if (resolved && ref && ref !== resolved && ref !== shortKey) {
+    throw new Error(`Inconsistent ${kind} ID and key in a role grant. Check the environment.`);
+  }
+  const result = resolved ?? ref;
+  if (kind === 'instance' && !result?.includes(':')) {
+    throw new Error('Cannot copy an instance grant without a resource and instance key.');
+  }
+  if (!result) throw new Error(`Cannot resolve the ${kind} of a role grant.`);
+  return result;
+}
+
 /** Project API read models onto portable write fields in dependency order. */
 export async function readFacts(
   client: MigrationClient,
@@ -92,20 +115,19 @@ export async function readFacts(
   for (const { id: _id, ...body } of tenants) {
     add({ group: 'tenants', body }, body.key);
   }
-  if (!skipUsers) {
-    const users = await client.list('users', user);
-    for (const { associated_tenants: _memberships, ...body } of users) {
-      add({ group: 'users', body }, body.key);
-    }
-    for (const row of users) {
-      for (const { tenant: team } of row.associated_tenants) {
-        // Permit accepts this reserved role for membership without granting a tenant role.
-        const body = { user: row.key, tenant: team, role: '__role_tenant_association' };
-        add({ group: 'memberships', body }, membershipKey(row.key, team), [
-          `users:${row.key}`,
-          `tenants:${team}`,
-        ]);
-      }
+  const users = skipUsers ? [] : await client.list('users', user);
+  const userKeys = byId(users);
+  for (const { id: _id, associated_tenants: _memberships, ...body } of users) {
+    add({ group: 'users', body }, body.key);
+  }
+  for (const row of users) {
+    for (const { tenant: team } of row.associated_tenants) {
+      // Permit accepts this reserved role for membership without granting a tenant role.
+      const body = { user: row.key, tenant: team, role: '__role_tenant_association' };
+      add({ group: 'memberships', body }, membershipKey(row.key, team), [
+        `users:${row.key}`,
+        `tenants:${team}`,
+      ]);
     }
   }
 
@@ -118,7 +140,10 @@ export async function readFacts(
       body.resource = resourceKeys.get(body.resource) ?? body.resource;
       body.tenant = tenantKeys.get(body.tenant) ?? body.tenant;
       const ref = `${body.resource}:${body.key}`;
-      if (id) instances.set(id, ref);
+      if (id) {
+        instances.set(id, ref);
+        instances.set(id.replaceAll('-', ''), ref);
+      }
       add({ group: 'resourceInstances', body }, ref, [`tenants:${body.tenant}`]);
     }
   }
@@ -127,20 +152,19 @@ export async function readFacts(
     for (const row of await client.list('role_assignments', assignment)) {
       const instanceRef = row.resource_instance ?? row.resource_instance_id;
       if (!instanceRef || !skipResources) {
-        const ref = instanceRef && (instances.get(instanceRef) ?? instanceRef);
-        if (ref && !ref.includes(':')) {
-          throw new Error('Cannot copy an instance grant without a resource and instance key.');
-        }
-        const team = tenantKeys.get(row.tenant_id ?? '') ?? row.tenant;
-        if (!team) throw new Error('Cannot resolve the tenant of a role grant.');
+        const ref =
+          instanceRef &&
+          resolveGrantKey('instance', instances, row.resource_instance_id, row.resource_instance);
+        const team = resolveGrantKey('tenant', tenantKeys, row.tenant_id, row.tenant);
+        const assignee = resolveGrantKey('user', userKeys, row.user_id, row.user);
         const body = {
           tenant: team,
-          user: row.user,
+          user: assignee,
           role: row.role,
           ...(ref ? { resource_instance: ref } : {}),
         };
-        const dependencies = [`users:${row.user}`, `tenants:${team}`];
-        const membership = `memberships:${membershipKey(row.user, team)}`;
+        const dependencies = [`users:${assignee}`, `tenants:${team}`];
+        const membership = `memberships:${membershipKey(assignee, team)}`;
         if (facts.has(membership)) dependencies.push(membership);
         if (ref) dependencies.push(`resourceInstances:${ref}`);
         add({ group: 'roleAssignments', body }, JSON.stringify(body), dependencies);

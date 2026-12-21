@@ -46,6 +46,14 @@ async function request(url: URL, token: string, init: RequestInit): Promise<Resp
 export function migrationClient(token: string, projectId: string, environmentId: string) {
   const base = getApiUrl();
   const scope = `${segment(projectId)}/${segment(environmentId)}`;
+  const scopedRows = z.array(
+    z.object({
+      project_id: z.literal(projectId).optional(),
+      environment_id: z.literal(environmentId).optional(),
+      proj_id: z.literal(projectId).optional(),
+      env_id: z.literal(environmentId).optional(),
+    }),
+  );
   async function list<T>(endpoint: string, item: z.ZodType<T>, area = 'facts'): Promise<T[]> {
     const url = new URL(`${base}${area}/${scope}/${endpoint}`);
     url.searchParams.set('per_page', String(PAGE_SIZE));
@@ -64,15 +72,16 @@ export function migrationClient(token: string, projectId: string, environmentId:
         const detail = error instanceof SyntaxError ? 'Invalid JSON.' : String(error);
         throw new Error(`Cannot read ${context}. ${detail}`, { cause: error });
       }
-      if (!Array.isArray(result)) {
-        const parsed = pageSchema.safeParse(result);
-        if (!parsed.success || (total !== undefined && parsed.data.total_count !== total)) {
-          throw new Error(`Invalid or changing page count for ${context}. Retry the migration.`);
-        }
-        total = parsed.data.total_count;
-        result = parsed.data.data;
+      const envelope = Array.isArray(result) ? undefined : pageSchema.safeParse(result);
+      if (envelope?.error || (page > 1 && envelope?.data?.total_count !== total)) {
+        throw new Error(`Invalid or changing page count for ${context}. Retry the migration.`);
       }
-      const parsed = rows.safeParse(result);
+      total = envelope?.data?.total_count;
+      const data = envelope?.data?.data ?? result;
+      if (!scopedRows.safeParse(data).success) {
+        throw new Error(`Invalid record scope while reading ${context}. Verify the environment.`);
+      }
+      const parsed = rows.safeParse(data);
       if (!parsed.success) throw new Error(`Invalid record while reading ${context}.`);
       const count = parsed.data.length;
       if (

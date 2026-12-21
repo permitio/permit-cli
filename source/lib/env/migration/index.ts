@@ -23,7 +23,18 @@ interface Counts {
 export type MigrationResults = Record<Group, Counts>;
 
 function preflight(source: Map<string, Fact>, target: Map<string, Fact>, overwrite: boolean) {
+  const emailOwners = new Map<string, string>();
+  for (const [key, fact] of target) {
+    if (fact.group === 'users' && fact.body.email) emailOwners.set(fact.body.email, key);
+  }
   return Array.from(source, ([key, fact]) => {
+    if (fact.group === 'users' && fact.body.email) {
+      const owner = emailOwners.get(fact.body.email);
+      if (owner && owner !== key) {
+        throw new Error(`Cannot migrate ${key}. Another user has this email. Resolve it first.`);
+      }
+      emailOwners.set(fact.body.email, key);
+    }
     for (const dependency of fact.dependencies) {
       const parent = source.get(dependency);
       if (!parent) {

@@ -200,6 +200,87 @@ describe('environment data migration', () => {
     expect(writes.at(-1)?.body).toEqual(tenants.at(-1));
   });
 
+  it('resolves an unqualified instance key by ID when different types share that key', async () => {
+    const { writes } = mockPermit({
+      source: {
+        ...facts,
+        resource_instances: [
+          { ...folder, id: 'folder-id' },
+          { ...file, id: 'file-id' },
+        ],
+        role_assignments: [
+          { ...teamRole, resource_instance: '1', resource_instance_id: 'file-id' },
+        ],
+      },
+    });
+    const result = await migrateData(options);
+    expect(result.roleAssignments.success).toBe(1);
+    expect(writes.map(entry => entry.body)).toContainEqual(fileRole);
+  });
+
+  it('refuses an instance grant whose ID and key select different records', async () => {
+    const { writes } = mockPermit({
+      source: {
+        ...facts,
+        resource_instances: [{ ...folder, id: 'folder-id' }, file],
+        role_assignments: [{ ...fileRole, resource_instance_id: 'folder-id' }],
+      },
+    });
+    await expect(migrateData(options)).rejects.toThrow(/inconsistent instance/iu);
+    expect(writes).toEqual([]);
+  });
+
+  it.each([
+    ['tenant', { tenant_id: 'west-id' }],
+    ['user', { user_id: 'someone-else-id' }],
+  ] as const)('refuses a role grant with conflicting %s identity', async (kind, ids) => {
+    const { writes } = mockPermit({
+      source: {
+        ...facts,
+        tenants: [tenant, { ...other, id: 'west-id' }],
+        users: [user, { key: 'someone-else', id: 'someone-else-id' }],
+        role_assignments: [{ ...teamRole, ...ids }],
+      },
+    });
+    await expect(migrateData(options)).rejects.toThrow(`Inconsistent ${kind}`);
+    expect(writes).toEqual([]);
+  });
+
+  it.each(['fail', 'overwrite'] as const)(
+    'rejects a user email owned by another target key before writing (%s)',
+    async conflictStrategy => {
+      const { writes } = mockPermit({
+        destination: { users: [{ key: 'other-key', email: person.email }] },
+      });
+      await expect(migrateData({ ...options, conflictStrategy })).rejects.toThrow(/email/iu);
+      expect(writes).toEqual([]);
+    },
+  );
+
+  it.each([
+    { environment_id: 'other-environment' },
+    { project_id: 'other-project' },
+    { env_id: 'other-environment' },
+    { proj_id: 'other-project' },
+  ])('rejects a record outside the requested scope (%o)', async scope => {
+    const { writes } = mockPermit({
+      source: { ...facts, users: [{ ...user, ...scope }] },
+    });
+    await expect(migrateData(options)).rejects.toThrow(/Invalid record.*users.*source/u);
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses to combine counted and uncounted pages', async () => {
+    const { writes } = mockPermit({
+      page: url =>
+        url.pathname.endsWith('/source/tenants') && url.searchParams.get('page') === '2'
+          ? Response.json([other])
+          : undefined,
+    });
+    await expect(migrateData(options)).rejects.toThrow(/page count.*tenants.*page 2/u);
+    expect(writes).toEqual([]);
+  });
+
   it('aborts a repeated page before writing', async () => {
     const rows = Array.from({ length: 100 }, (_, index) => ({ ...tenant, key: String(index) }));
     const { writes } = mockPermit({ page: () => Response.json(rows) });
