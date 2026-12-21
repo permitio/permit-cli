@@ -66,7 +66,15 @@ A published GitHub release builds from a semver tag on the history of `main`.
 Prereleases use the npm `next` tag and stable releases use `latest`. The build checks for
 high and critical advisories, runs the hooks and tests, and packages the release. The
 `npm` environment publishes the checked archive with provenance through a trusted publisher.
-The workflow compares the published integrity hash with the local archive.
+The workflow downloads the exact version with a fresh npm cache and compares it byte for
+byte with the tested archive. It retries temporary download failures every 15 seconds for
+up to 10 minutes. A different archive fails verification immediately.
+
+If npm accepted a release but the download timed out, use **Re-run failed jobs**. The
+workflow checks whether npm already has the version and skips publishing it again.
+To verify a release without publishing, run **Verify published CLI archive** on `main`.
+Enter the numeric run ID from the original publish workflow URL while its artifact is
+available (three days).
 
 ## General Guidelines
 
