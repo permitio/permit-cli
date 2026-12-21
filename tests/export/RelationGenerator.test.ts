@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createExportClient } from '#src/lib/env/export/client.js';
-import { RelationGenerator } from '#src/lib/env/export/generators/RelationGenerator';
-import type { WarningCollector } from '#src/lib/env/export/types';
+import { RelationGenerator } from '#src/lib/env/export/generators/RelationGenerator.js';
+import type { WarningCollector } from '#src/lib/env/export/types.js';
 
 describe('RelationGenerator', () => {
   let warningCollector: WarningCollector;
@@ -135,7 +135,12 @@ describe('RelationGenerator', () => {
       'fetch',
       vi
         .fn()
-        .mockResolvedValueOnce(Response.json([{ key: 'document', name: 'Document' }]))
+        .mockResolvedValueOnce(
+          Response.json([
+            { key: 'document', name: 'Document' },
+            { key: 'user', name: 'User' },
+          ]),
+        )
         .mockResolvedValueOnce(
           Response.json({
             data: [
@@ -149,7 +154,8 @@ describe('RelationGenerator', () => {
             total_count: 1,
             page_count: 1,
           }),
-        ),
+        )
+        .mockResolvedValueOnce(Response.json([])),
     );
     const permit = createExportClient('test-key', { project_id: 'project', environment_id: 'env' });
     const generator = new RelationGenerator(permit, warningCollector);
@@ -160,7 +166,7 @@ describe('RelationGenerator', () => {
     expect(result).toContain('permitio_relation');
   });
 
-  it('handles HTML entities in relation names and descriptions', async () => {
+  it('preserves literal HTML entities in relation names and descriptions', async () => {
     // Setup resources
     mockPermit.api.resources.list.mockResolvedValue([
       { key: 'document', name: 'Document' },
@@ -181,7 +187,8 @@ describe('RelationGenerator', () => {
     const generator = new RelationGenerator(mockPermit, warningCollector);
     const result = await generator.generateHCL();
 
-    expect(result).toContain('Owner & Creator');
+    expect(result).toContain('Owner &amp; Creator');
+    expect(result).toContain('Document &lt;owner&gt;');
 
     expect(result).toContain('resource "permitio_relation"');
     expect(result).toContain('key              = "owner"');

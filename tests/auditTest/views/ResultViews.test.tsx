@@ -1,123 +1,52 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
-import { describe, expect, it } from 'vitest';
-import ErrorResultView from '#src/components/test/views/ErrorResultView.js';
-import DifferenceResultView from '#src/components/test/views/DifferenceResultView.js';
-import DifferencesView from '#src/components/test/views/DifferencesView.js';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, describe, expect, it } from 'vitest';
 import ResultsView from '#src/components/test/views/ResultsView.js';
-import type { ComparisonResult, DetailedAuditLog } from '#src/components/test/auditTypes.js';
+import type { Comparison } from '#src/components/test/auditTypes.js';
 
-// Test data setup
-const baseAuditLog: DetailedAuditLog = {
-  id: '1',
-  timestamp: '2023-01-01T00:00:00Z',
-  user_id: 'user1',
-  user_key: 'user1',
-  resource: 'doc1',
-  resource_type: 'document',
+const matched: Comparison = {
+  id: 'one',
+  user: 'alice',
+  resource: 'book:edition',
   action: 'read',
-  tenant: 'default',
-  decision: true,
-};
-
-const errorResult: ComparisonResult = {
-  auditLog: baseAuditLog,
-  originalDecision: true,
-  newDecision: false,
-  matches: false,
-  error: 'PDP connection failed',
-};
-
-const mismatchResult: ComparisonResult = {
-  auditLog: baseAuditLog,
-  originalDecision: true,
-  newDecision: false,
-  matches: false,
-};
-
-const matchResult: ComparisonResult = {
-  auditLog: baseAuditLog,
+  tenant: 'library',
   originalDecision: true,
   newDecision: true,
   matches: true,
 };
+const changed = { ...matched, id: 'two', newDecision: false, matches: false };
+const skipped = { id: 'three', error: 'PDP connection failed' };
+const pdpUrl = 'http://localhost:7766';
 
-describe('ErrorResultView', () => {
-  it('should render audit log information and error message', () => {
-    const { lastFrame } = render(<ErrorResultView result={errorResult} />);
+afterEach(cleanup);
 
-    expect(lastFrame()).toContain('User: user1');
-    expect(lastFrame()).toContain('Resource: doc1');
-    expect(lastFrame()).toContain('type: document');
-    expect(lastFrame()).toContain('Action: read');
-    expect(lastFrame()).toContain('Tenant: default');
-    expect(lastFrame()).toContain('Error: PDP connection failed');
-  });
-});
-
-describe('DifferenceResultView', () => {
-  it('should render audit log information and decision comparison', () => {
-    const { lastFrame } = render(<DifferenceResultView result={mismatchResult} />);
-
-    expect(lastFrame()).toContain('User: user1');
-    expect(lastFrame()).toContain('Resource: doc1');
-    expect(lastFrame()).toContain('type: document');
-    expect(lastFrame()).toContain('Action: read');
-    expect(lastFrame()).toContain('Tenant: default');
-    expect(lastFrame()).toContain('Original: ALLOW');
-    expect(lastFrame()).toContain('New: DENY');
-  });
-});
-
-describe('DifferencesView', () => {
-  it('should render a list of differences', () => {
-    const results: ComparisonResult[] = [errorResult, mismatchResult];
-    const { lastFrame } = render(<DifferencesView results={results} />);
-
-    expect(lastFrame()).toContain('Differences found:');
-    expect(lastFrame()).toContain('User: user1');
-    expect(lastFrame()).toContain('Error: PDP connection failed');
-    expect(lastFrame()).toContain('Original: ALLOW');
-    expect(lastFrame()).toContain('New: DENY');
+describe('audit results', () => {
+  it('counts each error separately from actual decisions', () => {
+    const { lastFrame } = render(
+      <ResultsView results={[matched, changed, skipped]} pdpUrl={pdpUrl} />,
+    );
+    const text = lastFrame();
+    expect(text).toContain(`Compared 2 audit logs against PDP at ${pdpUrl}`);
+    expect(text).toContain('1 match, 1 difference, 1 skipped');
+    expect(text).toContain('Differences found:');
+    expect(text).toContain('Audit log: two');
+    expect(text).toContain('User: alice');
+    expect(text).toContain('Resource: book:edition');
+    expect(text).toContain('Action: read');
+    expect(text).toContain('Tenant: library');
+    expect(text).toContain('Original: ALLOW, New: DENY');
+    expect(text).toContain('Audit log three skipped. PDP connection failed');
+    expect(text).not.toContain('All decisions match');
   });
 
-  it('should handle empty results', () => {
-    const { lastFrame } = render(<DifferencesView results={[]} />);
-
-    expect(lastFrame()).toContain('Differences found:');
-    // Should not crash and should render something
-    expect(lastFrame()).toBeTruthy();
-  });
-});
-
-describe('ResultsView', () => {
-  it('should display summary with matches and differences', () => {
-    const results: ComparisonResult[] = [matchResult, mismatchResult, errorResult];
-    const { lastFrame } = render(<ResultsView results={results} pdpUrl="http://localhost:7766" />);
-
-    expect(lastFrame()).toContain('Compared 3 audit logs against PDP');
-    expect(lastFrame()).toContain('http://localhost:7766');
-    expect(lastFrame()).toContain('1 matches');
-    expect(lastFrame()).toContain('2 differences');
-    expect(lastFrame()).toContain('1 errors');
-    expect(lastFrame()).toContain('Differences found:');
-  });
-
-  it('should show success message when all results match', () => {
-    const results: ComparisonResult[] = [matchResult, matchResult];
-    const { lastFrame } = render(<ResultsView results={results} pdpUrl="http://localhost:7766" />);
-
-    expect(lastFrame()).toContain('2 matches');
-    expect(lastFrame()).toContain('0 differences');
+  it('shows a success message for complete matches', () => {
+    const { lastFrame } = render(<ResultsView results={[matched]} pdpUrl={pdpUrl} />);
     expect(lastFrame()).toContain('All decisions match!');
     expect(lastFrame()).not.toContain('Differences found:');
   });
 
-  it('should handle empty results', () => {
-    const { lastFrame } = render(<ResultsView results={[]} pdpUrl="http://localhost:7766" />);
-
-    expect(lastFrame()).toContain('Compared 0 audit logs');
-    expect(lastFrame()).toContain('0 matches');
-    expect(lastFrame()).toContain('0 differences');
+  it('never calls empty comparisons a success', () => {
+    const { lastFrame } = render(<ResultsView results={[]} pdpUrl={pdpUrl} />);
+    expect(lastFrame()).not.toContain('All decisions match');
   });
 });

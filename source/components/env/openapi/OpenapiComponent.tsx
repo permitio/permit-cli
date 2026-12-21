@@ -12,7 +12,9 @@ interface OpenapiComponentProps {
  *
  * This component coordinates the form, processing, and results display.
  */
-export default function OpenapiComponent({ specFile }: OpenapiComponentProps): React.ReactElement {
+export default function OpenapiComponent({
+  specFile,
+}: OpenapiComponentProps): React.ReactElement | null {
   // State management
   const [status, setStatus] = useState<'init' | 'loading' | 'error' | 'success'>('init');
   const [inputPath, setInputPath] = useState<string>(specFile || '');
@@ -28,6 +30,10 @@ export default function OpenapiComponent({ specFile }: OpenapiComponentProps): R
     setError,
     setProcessingDone,
   });
+
+  useEffect(() => {
+    if (status === 'error') process.exitCode = 1;
+  }, [status]);
 
   // Handle form submission
   const handleSubmit = () => {
@@ -53,8 +59,9 @@ export default function OpenapiComponent({ specFile }: OpenapiComponentProps): R
     }
   }, [specFile, status, processSpec]);
 
-  // Render the appropriate component based on the status
   if (status === 'init') {
+    // Even a single render of the input prompt requests raw mode on piped stdin.
+    if (specFile) return null;
     return (
       <OpenapiForm inputPath={inputPath} setInputPath={setInputPath} onSubmit={handleSubmit} />
     );

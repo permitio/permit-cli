@@ -1,134 +1,52 @@
 import type { ExportClient } from '#src/lib/env/export/client.js';
 import type { HCLGenerator, WarningCollector } from '#src/lib/env/export/types.js';
-import { createSafeId } from '#src/lib/env/export/utils.js';
-import Handlebars from 'handlebars';
-import type { TemplateDelegate } from 'handlebars';
-import { readFileSync } from 'fs';
-import { join } from 'path';
+import type { ExportedSet } from '#src/lib/env/export/utils.js';
+import { conditionSets, createSafeId, hclTemplate } from '#src/lib/env/export/utils.js';
 
-interface ResourceSetData {
-  key: string;
-  name: string;
-  conditions: string;
-  resource: string;
-  depends_on: string[];
-}
-
-interface ResourceAttribute {
-  resourceKey: string;
-  attributeKey: string;
-}
-
-type ConditionsObject = Record<string, unknown>;
+type ResourceSetData = ExportedSet & { resource: string };
 
 export class ResourceSetGenerator implements HCLGenerator {
   name = 'resource sets';
-  private template: TemplateDelegate<{ sets: ResourceSetData[] }>;
-  private resourceKeyMap = new Map<string, string>();
-  private resourceAttributes: ResourceAttribute[] = [];
+  readonly resourceLabels = new Map<string, string>();
+  private readonly template = hclTemplate<{ sets: ResourceSetData[] }>('resource-set.hcl');
 
   constructor(
     private permit: ExportClient,
     private warningCollector: WarningCollector,
-  ) {
-    // Load and compile the template
-    const templatePath = join(import.meta.dirname, '../templates/resource-set.hcl');
-    try {
-      const templateContent = readFileSync(templatePath, 'utf8');
-      this.template = Handlebars.compile(templateContent);
-    } catch (error) {
-      this.warningCollector.addWarning(`Failed to load resource set template: ${error}`);
-      throw new Error(`Unable to load resource set template: ${error}`, { cause: error });
-    }
-  }
-
-  private async fetchResourceAttributes(): Promise<void> {
-    try {
-      const resources = await this.permit.api.resources.list();
-
-      resources.forEach(resource => {
-        // Skip the built-in user resource
-        if (resource.key === '__user') return;
-        // Store resource ID to key mapping
-        this.resourceKeyMap.set(resource.id.toString(), resource.key);
-        // Store resource attributes
-        if (resource.attributes) {
-          for (const [attrKey] of Object.entries(resource.attributes)) {
-            this.resourceAttributes.push({
-              resourceKey: resource.key,
-              attributeKey: attrKey,
-            });
-          }
-        }
-      });
-    } catch (error) {
-      this.warningCollector.addWarning(`Failed to fetch resource attributes: ${error}`);
-    }
-  }
-
-  private detectAdditionalDependencies(): string[] {
-    return [];
-  }
+  ) {}
 
   async generateHCL(): Promise<string> {
+    this.resourceLabels.clear();
     try {
-      // First fetch resource data to build maps
-      await this.fetchResourceAttributes();
-      const resourceSets = await this.permit.api.conditionSets.list();
+      const all = await this.permit.api.conditionSets.list();
+      const candidates = conditionSets(all, 'resourceset', this.warningCollector);
+      if (candidates.length === 0) return '';
 
-      const validSets = resourceSets
-        .filter(set => set.type === 'resourceset' && set.resource_id)
-        .map(set => {
-          const resourceKey =
-            this.resourceKeyMap.get(set.resource_id!.toString()) || set.resource_id!.toString();
-
-          const conditions =
-            (set.conditions as string | ConditionsObject) ?? ({} as ConditionsObject);
-
-          // Start with resource dependency
-          const dependencies = [`permitio_resource.${resourceKey}`];
-          const additionalDeps = this.detectAdditionalDependencies();
-          dependencies.push(...additionalDeps);
-
-          return {
-            key: createSafeId(set.key),
-            name: set.name,
-            conditions: this.formatConditions(conditions),
-            resource: resourceKey,
-            depends_on: dependencies,
-          };
-        });
-
-      if (validSets.length === 0) {
-        return '';
+      const resources = await this.permit.api.resources.list();
+      const labels = new Map<string, string>();
+      for (const resource of resources) {
+        if (resource.key !== '__user') {
+          const label = createSafeId(resource.key);
+          labels.set(resource.key, label);
+          labels.set(resource.id, label);
+        }
       }
-
-      const templateContext = { sets: validSets };
-      const generated = this.template(templateContext);
-
-      return `\n# Resource Sets\n${generated}`;
+      const sets: ResourceSetData[] = [];
+      for (const set of candidates) {
+        const resource = set.resourceId && labels.get(set.resourceId);
+        if (resource) {
+          sets.push({ ...set, resource });
+        } else {
+          this.warningCollector.addWarning(`Cannot resolve the resource of set "${set.key}".`);
+        }
+      }
+      if (sets.length === 0) return '';
+      const rendered = this.template({ sets });
+      for (const set of sets) this.resourceLabels.set(set.key, set.resource);
+      return `\n# Resource Sets\n${rendered}`;
     } catch (error) {
       this.warningCollector.addWarning(`Failed to export resource sets: ${error}`);
       return '';
-    }
-  }
-
-  private formatConditions(conditions: string | ConditionsObject): string {
-    try {
-      if (typeof conditions === 'string') {
-        try {
-          const parsed = JSON.parse(conditions) as ConditionsObject;
-          return `jsonencode(${JSON.stringify(parsed, null, 2)})`;
-        } catch {
-          return conditions;
-        }
-      }
-      return `jsonencode(${JSON.stringify(conditions, null, 2)})`;
-    } catch (error) {
-      this.warningCollector.addWarning(
-        `Failed to format conditions: ${error}. Using stringified version.`,
-      );
-      return JSON.stringify(conditions);
     }
   }
 }

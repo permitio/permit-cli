@@ -1,93 +1,60 @@
-import { Text } from 'ink';
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import CheckUrl, { options } from '#src/commands/pdp/check-url.js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Mock the AuthProvider component
-vi.mock('#src/components/AuthProvider.js', () => ({
-  AuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
+const input = { user: 'john@example.com', url: 'https://example.com/endpoint' };
 
-// Mock the PDPCheckUrlComponent
-vi.mock('#src/components/pdp/PDPCheckUrlComponent.js', () => ({
-  __esModule: true,
-  default: vi.fn(() => <Text>PDPCheckUrlComponent</Text>),
-}));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
-describe('CheckUrl Command', () => {
-  const defaultOptions = {
-    user: 'john@example.com',
-    url: 'https://example.com/endpoint',
-    method: 'GET',
-    tenant: 'default',
-    userAttributes: [],
-    'pdp-url': undefined,
-    apiKey: undefined,
-  };
-
-  beforeEach(() => {
-    vi.clearAllMocks();
+describe('CheckUrl command', () => {
+  it('requires both user and URL', () => {
+    expect(options.safeParse({ url: input.url }).success).toBe(false);
+    expect(options.safeParse({ user: input.user }).success).toBe(false);
   });
 
-  it('renders the PDPCheckUrlComponent with the correct props', () => {
-    const { lastFrame } = render(<CheckUrl options={defaultOptions} />);
-    expect(lastFrame()).toContain('PDPCheckUrlComponent');
+  it('uses GET, the default tenant and the local PDP by default', () => {
+    expect(options.parse(input)).toMatchObject({
+      method: 'GET',
+      tenant: 'default',
+      pdpUrl: 'http://localhost:7766',
+    });
   });
 
-  it('validates required options', () => {
-    // Verify that user is required
-    const result1 = options.safeParse({
-      url: 'https://example.com/endpoint',
+  it('sends a URL check to the --pdp-url parsed by Pastel', async () => {
+    const pdpUrl = 'http://127.0.0.1:17766';
+    const apiKey = 'permit_key_'.concat('a'.repeat(97));
+    const scope = { organization_id: 'org', project_id: 'project', environment_id: 'env' };
+    const requests: Request[] = [];
+    vi.stubGlobal('fetch', async (request: Request) => {
+      if (new URL(request.url).pathname === '/v2/api-key/scope') return Response.json(scope);
+      requests.push(request);
+      return Response.json({ allow: true });
     });
-    expect(result1.success).toBe(false);
 
-    // Verify that url is required
-    const result2 = options.safeParse({
-      user: 'john@example.com',
-    });
-    expect(result2.success).toBe(false);
-
-    // Both user and url are provided, should succeed
-    const result3 = options.safeParse({
-      user: 'john@example.com',
-      url: 'https://example.com/endpoint',
-    });
-    expect(result3.success).toBe(true);
-  });
-
-  it('accepts optional parameters', () => {
-    const result = options.safeParse({
-      user: 'john@example.com',
-      url: 'https://example.com/endpoint',
+    const args = options.parse({
+      ...input,
+      apiKey,
+      pdpUrl,
       method: 'POST',
-      tenant: 'custom-tenant',
-      userAttributes: ['role:admin', 'department:engineering'],
-      'pdp-url': 'http://localhost:7766',
-      apiKey: 'permit_key_FAKE',
+      tenant: 'acme',
+      userAttributes: ['role:admin', 'department:sales'],
     });
-
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.method).toBe('POST');
-      expect(result.data.tenant).toBe('custom-tenant');
-      expect(result.data.userAttributes).toEqual(['role:admin', 'department:engineering']);
-      expect(result.data['pdp-url']).toBe('http://localhost:7766');
-      expect(result.data.apiKey).toBe('permit_key_FAKE');
-    }
-  });
-
-  it('provides default values for optional parameters', () => {
-    const result = options.safeParse({
-      user: 'john@example.com',
-      url: 'https://example.com/endpoint',
+    const { lastFrame } = render(<CheckUrl options={args} />);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Allowed'));
+    expect(requests).toHaveLength(1);
+    const [request] = requests;
+    expect(request?.url).toBe(`${pdpUrl}/allowed_url`);
+    expect(request?.method).toBe('POST');
+    expect(request?.headers.get('Authorization')).toBe(`Bearer ${apiKey}`);
+    expect(await request?.json()).toMatchObject({
+      user: { key: input.user, attributes: { role: 'admin', department: 'sales' } },
+      url: input.url,
+      http_method: 'POST',
+      tenant: 'acme',
     });
-
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.method).toBe('GET');
-      expect(result.data.tenant).toBe('default');
-      expect(result.data['pdp-url']).toBe('http://localhost:7766');
-    }
   });
 });

@@ -1,27 +1,34 @@
 {{#each resources}}
-resource "permitio_resource" "{{key}}" {
-  name        = "{{name}}"
-  description = "{{description}}"
-  key         = "{{key}}"
+resource "permitio_resource" "{{label}}" {
+  name        = {{quote name}}
+  description = {{quote description}}
+  key         = {{quote key}}
+{{#if urn}}
+  urn         = {{quote urn}}
+{{/if}}
 
   actions = {
     {{#each actions}}
-    "{{@key}}" = {
-      name = "{{name}}"{{#if description}}
-      description = "{{description}}"{{/if}}
-    }{{#unless @last}},{{/unless}}
+    {{quote @key}} = {
+      name = {{quote name}}
+      {{#if description}}
+      description = {{quote description}}
+      {{/if}}
+      {{#if attributes}}
+      attributes = {{jsonencode attributes}}
+      {{/if}}
+    }
     {{/each}}
   }
-  {{#if attributes}}
   attributes = {
     {{#each attributes}}
-    "{{@key}}" = {
-      name = "{{name}}"
-      type = "{{type}}"{{#if required}}
-      required = {{required}}{{/if}}
-    }{{#unless @last}},{{/unless}}
+    {{quote @key}} = {
+      type = {{quote type}}
+      {{#if description}}
+      description = {{quote description}}
+      {{/if}}
+    }
     {{/each}}
   }
-  {{/if}}
 }
 {{/each}}

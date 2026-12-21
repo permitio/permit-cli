@@ -1,4 +1,3 @@
-// Define types
 interface ResourceInstance {
   label: string;
   value: string;
@@ -9,9 +8,7 @@ interface ResourceInstance {
 interface Relationship {
   label: string;
   objectId: string;
-  id: string;
   subjectId: string;
-  Object: string;
 }
 
 interface RoleAssignment {
@@ -23,7 +20,7 @@ interface RoleAssignment {
 
 const ResourceInstanceClass = 'resource-instance-node';
 
-// Generate Graph Data
+/** Use resolved instance IDs for both endpoints, even across result pages. */
 export const generateGraphData = (
   resources: ResourceInstance[],
   relationships: Map<string, Relationship[]>,
@@ -36,135 +33,42 @@ export const generateGraphData = (
     }),
   );
 
-  const edges: {
-    data: { source: string; target: string; label: string };
-    classes?: string;
-  }[] = [];
+  const edges = new Map<
+    string,
+    {
+      data: { source: string; target: string; label: string };
+      classes: string;
+    }
+  >();
   const existingNodeIds = new Set(nodes.map(node => node.data.id));
 
-  relationships.forEach((relations, resourceId) => {
-    relations.forEach(relation => {
-      if (!existingNodeIds.has(relation.Object)) {
-        nodes.push({
-          data: { id: relation.Object, label: `${relation.Object}` },
-          classes: 'object-node',
-        });
-        existingNodeIds.add(relation.Object);
-      }
+  function ensureNode(id: string, label: string, classes: string) {
+    if (existingNodeIds.has(id)) return;
+    nodes.push({ data: { id, label }, classes });
+    existingNodeIds.add(id);
+  }
 
-      if (resourceId !== relation.Object) {
-        // Check if an edge with the same source, target, and label already exists.
-        const exists = edges.some(
-          edge =>
-            edge.data.source === resourceId &&
-            edge.data.target === relation.Object &&
-            edge.data.label === `IS ${relation.label} OF`,
-        );
-        if (!exists) {
-          edges.push({
-            data: {
-              source: resourceId,
-              target: relation.Object,
-              label: `IS ${relation.label} OF`,
-            },
-            classes: 'relationship-connection',
-          });
-        }
-      }
-    });
-  });
-  relationships.forEach(relations => {
-    relations.forEach(relation => {
-      if (!existingNodeIds.has(relation.id)) {
-        nodes.push({
-          data: { id: relation.objectId, label: `${relation.objectId}` },
-        });
-        existingNodeIds.add(relation.objectId);
-      }
+  function connect(source: string, target: string, label: string, classes: string) {
+    const key = JSON.stringify([source, target, label, classes]);
+    edges.set(key, { data: { source, target, label }, classes });
+  }
 
-      if (!existingNodeIds.has(relation.objectId)) {
-        nodes.push({
-          data: { id: relation.objectId, label: `${relation.objectId}` },
-        });
-        existingNodeIds.add(relation.objectId);
+  for (const relations of relationships.values()) {
+    for (const { subjectId, objectId, label } of relations) {
+      if (subjectId !== objectId) {
+        ensureNode(subjectId, subjectId, 'object-node');
+        ensureNode(objectId, objectId, 'object-node');
+        connect(subjectId, objectId, `IS ${label} OF`, 'relationship-connection');
       }
-
-      if (relation.subjectId !== relation.objectId) {
-        // Check if an edge with the same source, target, and label already exists.
-        const exists = edges.some(
-          edge =>
-            edge.data.source === relation.subjectId &&
-            edge.data.target === relation.objectId &&
-            edge.data.label === relation.label,
-        );
-        if (!exists) {
-          edges.push({
-            data: {
-              source: relation.subjectId,
-              target: relation.objectId,
-              label: relation.label,
-            },
-            classes: 'relationship-connection', // Class for orange lines
-          });
-        }
-      }
-    });
-  });
-
-  // Add role assignments to the graph
-  roleAssignments.forEach(assignment => {
-    // Add user nodes with a specific class
-    if (!existingNodeIds.has(assignment.user)) {
-      nodes.push({
-        data: {
-          id: assignment.user,
-          label: `${assignment.user} ${assignment.email}`,
-        },
-        classes: 'user-node',
-      });
-      existingNodeIds.add(assignment.user);
     }
+  }
 
-    if (
-      assignment.resourceInstance !== 'No Resource Instance' &&
-      !existingNodeIds.has(assignment.resourceInstance)
-    ) {
-      nodes.push({
-        data: {
-          id: assignment.resourceInstance,
-          label: `${assignment.resourceInstance}`,
-        },
-        classes: ResourceInstanceClass,
-      });
-      existingNodeIds.add(assignment.resourceInstance);
+  for (const { user, email, role, resourceInstance } of roleAssignments) {
+    ensureNode(user, `${user} ${email}`.trim(), 'user-node');
+    if (role !== 'No Role Assigned' && resourceInstance !== 'No Resource Instance') {
+      ensureNode(resourceInstance, resourceInstance, ResourceInstanceClass);
+      connect(user, resourceInstance, role, 'user-edge');
     }
-    // Connect user to resource instance
-
-    if (assignment.role !== 'No Role Assigned') {
-      edges.push({
-        data: {
-          source: assignment.user,
-          target: assignment.resourceInstance,
-          label: `${assignment.role}`,
-        },
-        classes: 'user-edge',
-      });
-    }
-  });
-
-  // Ensure that for every target ID in the edges array there is a corresponding node
-  edges.forEach(edge => {
-    if (!existingNodeIds.has(edge.data.target)) {
-      nodes.push({
-        data: {
-          id: edge.data.target,
-          label: `Node ${edge.data.target}`,
-        },
-        classes: ResourceInstanceClass,
-      });
-      existingNodeIds.add(edge.data.target);
-    }
-  });
-
-  return { nodes, edges };
+  }
+  return { nodes, edges: [...edges.values()] };
 };

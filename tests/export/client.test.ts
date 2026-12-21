@@ -21,6 +21,7 @@ describe('Terraform export reads', () => {
     await expect(api.resources.get('__user')).resolves.toEqual({ key: '__user' });
     await api.resources.list();
     await api.roles.list();
+    await api.actionGroups.list({ resourceKey: 'my document' });
     await api.resourceRoles.list({ resourceKey: 'my document' });
     await api.resourceRelations.list({ resourceKey: 'my document' });
     await api.conditionSets.list();
@@ -30,6 +31,7 @@ describe('Terraform export reads', () => {
       `${base}/resources/__user`,
       `${base}/resources`,
       `${base}/roles`,
+      `${base}/resources/my%20document/action_groups`,
       `${base}/resources/my%20document/roles`,
       `${base}/resources/my%20document/relations`,
       `${base}/condition_sets`,
@@ -39,6 +41,64 @@ describe('Terraform export reads', () => {
       expect(request.method).toBe('GET');
       expect(request.headers.get('Authorization')).toBe('Bearer test-key');
     }
+  });
+
+  it('reuses one schema snapshot per export, then refreshes it for the next export', async () => {
+    const resource = { id: 'doc', key: 'document', actions: { read: { name: 'Read' } } };
+    const set = { id: 'draft', key: 'drafts', type: 'resourceset', resource_id: 'doc' };
+    let deleted = false;
+    vi.stubGlobal('fetch', (request: Request) => {
+      const { pathname } = new URL(request.url);
+      const data = pathname.endsWith('/resources') ? [resource] : [set];
+      return Response.json(deleted ? [] : data);
+    });
+    const { api } = createExportClient('test-key', scope);
+    await api.resources.list();
+    await api.conditionSets.list();
+    deleted = true;
+    await expect(api.resources.list()).resolves.toEqual([resource]);
+    await expect(api.conditionSets.list()).resolves.toEqual([set]);
+    const next = createExportClient('test-key', scope);
+    await expect(next.api.resources.list()).resolves.toEqual([]);
+    await expect(next.api.conditionSets.list()).resolves.toEqual([]);
+  });
+
+  it('rejects overlapping pages even when the row count matches the reported total', async () => {
+    const doc = { id: 'doc', key: 'document', name: 'Document' };
+    const first = [{ id: 'owner', key: 'owner' }, doc];
+    const second = [
+      { ...doc, name: 'Renamed' },
+      { id: 'folder', key: 'folder' },
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ data: first, total_count: 4 }))
+        .mockResolvedValueOnce(Response.json({ data: second, total_count: 4 })),
+    );
+    const { api } = createExportClient('test-key', scope);
+    await expect(api.resources.list()).rejects.toThrow('Repeated');
+  });
+
+  it('rejects duplicate records inside a single page', async () => {
+    const doc = { id: 'doc', key: 'document' };
+    vi.stubGlobal('fetch', () => Response.json({ data: [doc, doc], total_count: 2 }));
+    const { api } = createExportClient('test-key', scope);
+    await expect(api.resources.list()).rejects.toThrow('Repeated record');
+  });
+
+  it('rejects a repeated key in an array continuation page without ids', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, index) => ({ key: String(index) }));
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(firstPage))
+        .mockResolvedValueOnce(Response.json([{ key: '99' }, { key: '100' }])),
+    );
+    const { api } = createExportClient('test-key', scope);
+    await expect(api.resources.list()).rejects.toThrow('Repeated');
   });
 
   it('reads subsequent pages after a full array response', async () => {
@@ -67,6 +127,34 @@ describe('Terraform export reads', () => {
       { key: 'parent' },
       { key: 'owner' },
     ]);
+  });
+
+  it.each([
+    { data: [], total_count: 2 },
+    { data: [{ key: 'child' }], total_count: 3 },
+    { data: [{ key: 'child' }, { key: 'other' }], total_count: 2 },
+    { data: [{ key: 'child' }] },
+    [{ key: 'child' }],
+  ])('rejects an inconsistent continuation page %#', async continuation => {
+    const fetchPage = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ data: [{ key: 'parent' }], total_count: 2 }))
+      .mockResolvedValueOnce(Response.json(continuation));
+    vi.stubGlobal('fetch', fetchPage);
+    const { api } = createExportClient('test-key', scope);
+    await expect(api.resourceRelations.list({ resourceKey: 'doc' })).rejects.toThrow(
+      'Incomplete or inconsistent',
+    );
+  });
+
+  it('stops when an endpoint repeats the previous full page', async () => {
+    const page = Array.from({ length: 100 }, (_, index) => ({ key: String(index) }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(Response.json(page)).mockResolvedValueOnce(Response.json(page)),
+    );
+    const { api } = createExportClient('test-key', scope);
+    await expect(api.roles.list()).rejects.toThrow('Repeated page');
   });
 
   it('rejects missing environment scope before making a request', () => {

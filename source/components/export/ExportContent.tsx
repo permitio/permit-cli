@@ -19,6 +19,10 @@ export const ExportContent: FC<{ options: ExportOptions }> = ({
   const hasRunRef = useRef(false);
 
   useEffect(() => {
+    if (state.error) process.exitCode = 1;
+  }, [state.error]);
+
+  useEffect(() => {
     // Use a ref to ensure this only runs once, regardless of dependency changes
     if (hasRunRef.current) return;
     hasRunRef.current = true;
@@ -67,6 +71,16 @@ export const ExportContent: FC<{ options: ExportOptions }> = ({
 
         // If component has been unmounted, don't proceed
         if (!isSubscribed) return;
+
+        if (warnings.length > 0) {
+          setState({
+            status: '',
+            error: 'Failed to export configuration. Policy data is incomplete.',
+            isComplete: true,
+            warnings,
+          });
+          return;
+        }
 
         // Handle file saving if needed
         if (file) {

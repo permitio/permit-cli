@@ -10,12 +10,6 @@ interface Environment {
   id: string;
   key: string;
   name: string;
-  description?: string;
-  organization_id?: string;
-  project_id?: string;
-  created_at?: string;
-  updated_at?: string;
-  [key: string]: unknown;
 }
 
 interface SelectItem {
@@ -37,10 +31,7 @@ export default function DeleteComponent({
 
   const [step, setState] = useState<
     'loading_environments' | 'environment_select' | 'confirmation' | 'deleting' | 'done' | 'error'
-  >(() => {
-    if (!environmentId) return 'loading_environments';
-    return force ? 'deleting' : 'confirmation';
-  });
+  >('loading_environments');
 
   const [environments, setEnvironments] = useState<Environment[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -60,19 +51,15 @@ export default function DeleteComponent({
             null,
           );
 
-          if (result.error) {
-            setError(`Failed to fetch environment: ${result.error}`);
+          if (result.error || !result.data?.id) {
+            const reason = result.error ?? 'Missing environment ID';
+            setError(`Failed to fetch environment: ${reason}`);
             setState('error');
             return;
           }
 
-          setSelectedEnvironment(result.data as unknown as Environment);
-
-          if (force) {
-            setState('deleting');
-          } else {
-            setState('confirmation');
-          }
+          setSelectedEnvironment(result.data);
+          setState(force ? 'deleting' : 'confirmation');
         } else {
           // Get all environments
           const result = await getEnvironments(scope.project_id || '', undefined, null);
@@ -90,7 +77,7 @@ export default function DeleteComponent({
             return;
           }
 
-          setEnvironments(environmentsData as unknown as Environment[]);
+          setEnvironments(environmentsData);
           setState('environment_select');
         }
       } catch (error_) {

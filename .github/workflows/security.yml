@@ -17,13 +17,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  audit:
+  scan:
     if: github.repository == 'permitio/permit-cli' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: read
+    outputs:
+      findings: ${{ steps.history.outputs.findings }}
+      history: ${{ steps.history.outcome }}
+      audit: ${{ steps.audit.outcome }}
+      queue: ${{ steps.queue.outcome }}
+      open: ${{ steps.queue.outputs.open }}
+      oldest: ${{ steps.queue.outputs.oldest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,33 +48,161 @@ jobs:
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
       - name: Scan history without printing credential values
+        id: history
         run: |
           "$RUNNER_TEMP/gitleaks" git --redact --no-banner --exit-code 0 \
             --log-opts="--pretty=medium --all --full-history -m" \
             --report-format json --report-path "$RUNNER_TEMP/history.json"
+          jq -er 'select(type == "array") | "findings=\(length)"' \
+            "$RUNNER_TEMP/history.json" >> "$GITHUB_OUTPUT"
       - name: Audit the lockfile
+        id: audit
+        if: '!cancelled()'
         run: |
           result=0
           pnpm audit --json > "$RUNNER_TEMP/audit.json" || result=$?
           test "$result" -le 1
+          jq -e 'has("error") == false and (.metadata.vulnerabilities | type == "object")' \
+            "$RUNNER_TEMP/audit.json" > /dev/null
+      - name: Save the public dependency report
+        if: steps.audit.outcome == 'success' && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-audit
+          path: ${{ runner.temp }}/audit.json
+          if-no-files-found: error
+          retention-days: 1
       - name: Count outstanding dependency updates
+        id: queue
+        if: '!cancelled()'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh pr list --author 'app/dependabot' --state open --limit 200 --json createdAt \
-            > "$RUNNER_TEMP/queue.json"
-      - name: Summarize security checks
-        run: node scripts/security.mjs >> "$GITHUB_ENV"
-      - name: Report findings or a failed scan
-        if: always() && (job.status != 'success' || env.SECURITY_SUMMARY != '')
+          gh api --paginate --slurp 'repos/{owner}/{repo}/pulls?state=open&per_page=100' |
+            jq -er '
+              select(type == "array" and length > 0 and all(.[]; type == "array"))
+              | [ .[][] | select(.user.login == "dependabot[bot]") | .created_at | fromdateiso8601 ]
+              | "open=\(length)",
+                "oldest=\(if length == 0 then 0 else (now - min) / 86400 | floor end)"
+            ' >> "$GITHUB_OUTPUT"
+
+  notify:
+    needs: scan
+    if: always() && github.repository == 'permitio/permit-cli' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout notification scripts
+        if: always()
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Set up Node
+        if: always()
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Read the dependency report
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dependency-audit
+          path: ${{ runner.temp }}/audit
+      - name: Report weekly security findings
+        id: post
+        if: always()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.PERMITIO_SECURITY_ALERTS_SLACK_WEBHOOK_URL }}
+          SCAN_RESULT: ${{ needs.scan.result }}
+          AUDIT_RESULT: ${{ needs.scan.outputs.audit || 'skipped' }}
+          AUDIT_REPORT: ${{ runner.temp }}/audit/audit.json
+          GITLEAKS_RESULT: ${{ needs.scan.outputs.history || 'skipped' }}
+          GITLEAKS_FINDINGS: ${{ needs.scan.outputs.findings }}
+          DEPENDABOT_RESULT: ${{ needs.scan.outputs.queue || 'skipped' }}
+          DEPENDABOT_OPEN: ${{ needs.scan.outputs.open }}
+          DEPENDABOT_OLDEST_DAYS: ${{ needs.scan.outputs.oldest }}
+        run: node .github/scripts/security-slack.ts
+      - name: Post that the run failed
+        if: ${{ always() && steps.post.outcome != 'success' }}
+        shell: bash
         env:
           WEBHOOK: ${{ secrets.PERMITIO_SECURITY_ALERTS_SLACK_WEBHOOK_URL }}
+          SECRET_NAME: SLACK_WEBHOOK_URL
+          TITLE: ':rotating_light: Security alert: the weekly security scan failed'
+          DETAIL: >-
+            The weekly security scan of ${{ github.repository }} (${{ github.ref_name }})
+            could not post its results.
+          RESULT_OF: The security scan
+          RESULT: ${{ needs.scan.result }}
         run: |
-          if [[ -z "$WEBHOOK" ]]; then
-            echo "::notice::No notification webhook configured"
+          set -euo pipefail
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          webhook=""
+          read -r webhook <<<"${WEBHOOK}" || true
+          not_set="${SECRET_NAME} is not set, so Slack was not told that this run failed."
+          if [[ -z ${webhook} ]]; then
+            if [[ ${GITHUB_REPOSITORY} == "permitio/permit-cli" &&
+              ${GITHUB_EVENT_NAME} != pull_request* ]]; then
+              echo "::error title=Slack not configured::${not_set}"
+              exit 1
+            fi
+            echo "::notice title=Slack not configured::${not_set}"
             exit 0
           fi
-          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          summary="${SECURITY_SUMMARY:-Security scan failed or was cancelled.}"
-          jq -n --arg text "Permit CLI. $summary $url" '{text: $text}' |
-            curl --fail --silent --show-error -H 'Content-Type: application/json' --data-binary @- "$WEBHOOK"
+          if [[ ! ${webhook} =~ ^https://hooks\.slack\.com/services/[A-Za-z0-9_/-]+$ ]]; then
+            not_slack="${SECRET_NAME} is not an https://hooks.slack.com/services/ URL."
+            echo "::error title=Slack post failed::${not_slack}"
+            exit 1
+          fi
+          payload="${RUNNER_TEMP}/slack-run-failed.json"
+          result=""
+          # RESULT_OF names a job or a step whose result, RESULT, the message gives in words.
+          if [[ -n ${RESULT_OF:-} ]]; then
+            case ${RESULT:-} in
+              success) ended="passed" ;;
+              failure) ended="failed" ;;
+              cancelled) ended="was cancelled" ;;
+              skipped) ended="did not run" ;;
+              *) ended="has no result" ;;
+            esac
+            result=" ${RESULT_OF} ${ended}."
+          fi
+          # DETAIL can hold a branch or tag. As escapeMrkdwn in slack.ts does, it is kept on one
+          # line, and can neither ping, link nor format itself. It is cut after escaping, to 1400
+          # characters, leaving room for the result even when each emoji counts as two.
+          jq -n --arg title "${TITLE}" --arg detail "${DETAIL}" \
+            --arg result "${result}" --arg run "${run_url}" '
+            def inert:
+              gsub("[\t\n\r\u000b\u000c]+"; " ") | gsub("[[:cntrl:]]|\\p{Cf}"; "")
+              | gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;")
+              | gsub("@(?<m>channel|here|everyone)"; "@" + ([8203] | implode) + .m; "i")
+              | gsub("`"; [8217] | implode) | gsub("\\*"; [8727] | implode)
+              | gsub("_"; [65343] | implode) | gsub("~"; [65374] | implode);
+            def fit:
+              if length > 1400 then (.[:1399] | sub("&[a-z]*$"; "")) + ([8230] | implode)
+              else . end;
+            {
+              text: $title,
+              blocks: [
+                {type: "header", text: {type: "plain_text", text: $title, emoji: true}},
+                {type: "section",
+                  text: {type: "mrkdwn", verbatim: true,
+                    text: (($detail | inert | fit) + ($result | inert))}},
+                {type: "context",
+                  elements: [{type: "mrkdwn", verbatim: true, text: "<\($run)|View the run>"}]}
+              ],
+              unfurl_links: false,
+              unfurl_media: false
+            }' >"${payload}"
+          if ! status=$(curl --silent --show-error --fail --proto '=https' --max-time 10 --retry 2 \
+            --header 'Content-Type: application/json' --data-binary "@${payload}" \
+            --output /dev/null --write-out '%{http_code}' "${webhook}") ||
+            [[ ! ${status} =~ ^2[0-9]{2}$ ]]; then
+            refused="Slack did not take the message that this run failed."
+            echo "::error title=Slack post failed::${refused} Check the ${SECRET_NAME} secret."
+            exit 1
+          fi
+          echo "Posted that the run failed to Slack."

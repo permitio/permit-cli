@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { useCallback, useMemo } from 'react';
 import { useAuth } from '#src/components/AuthProvider.js';
 import { isDuplicateError } from '#src/utils/openapiUtils.js';
@@ -8,13 +9,6 @@ import type { components } from '#src/lib/api/v1.js';
 // --- Type Definitions ---
 type ResourceRoleRead = components['schemas']['ResourceRoleRead'];
 type RelationRead = components['schemas']['RelationRead'];
-interface PaginatedResult<T> {
-  data?: T[];
-  total_count?: number;
-  page_count?: number;
-}
-type PaginatedRelationRead = PaginatedResult<RelationRead>;
-type ResourceRoleUpdate = components['schemas']['ResourceRoleUpdate'];
 type RelationCreate = components['schemas']['RelationCreate'];
 type ResourceRoleCreate = components['schemas']['ResourceRoleCreate'];
 type DerivedRoleResponse = DerivedRoleObject;
@@ -49,25 +43,14 @@ async function pollForEntity<T>(
   const startTime = Date.now();
   let intervalMs = initialIntervalMs;
   while (Date.now() - startTime < maxTimeMs) {
-    try {
-      const result = await checkFunction();
-      if (result.exists) return result;
-    } catch {
-      /* Continue */
-    }
+    const result = await checkFunction();
+    if (result.exists) return result;
     const remainingTime = maxTimeMs - (Date.now() - startTime);
     if (remainingTime <= 0) break;
-    const waitTime = Math.min(intervalMs, remainingTime);
-    await new Promise(resolve => {
-      setTimeout(resolve, waitTime);
-    });
+    await delay(Math.min(intervalMs, remainingTime));
     intervalMs = Math.min(intervalMs * 1.5, 1000);
   }
-  try {
-    return await checkFunction();
-  } catch {
-    return { exists: false };
-  }
+  return checkFunction();
 }
 
 // --- The Hook ---
@@ -151,7 +134,7 @@ export const usePermitRelationApi = () => {
       };
       try {
         const { data, error, response } = await authenticatedApiClient().GET(path, pathParams);
-        if (error) {
+        if (error || !response.ok) {
           return handleError(`getRelationByKey (${subjectResourceKey}/${relationKey})`, {
             error,
             response,
@@ -160,34 +143,6 @@ export const usePermitRelationApi = () => {
         return { success: true, data, error: null, status: response.status };
       } catch (error: unknown) {
         return handleError(`getRelationByKey (${subjectResourceKey}/${relationKey})`, error);
-      }
-    },
-    [authenticatedApiClient],
-  );
-
-  /**
-   * Fetches relations for a resource
-   */
-  const getResourceRelations = useCallback(
-    async (resourceKey: string): Promise<ApiResponse<PaginatedRelationRead>> => {
-      const path = '/v2/schema/{proj_id}/{env_id}/resources/{resource_id}/relations';
-      const pathParams = { resource_id: resourceKey };
-      try {
-        const { data, error, response } = await authenticatedApiClient().GET(path, pathParams);
-        if (error) {
-          return handleError(`getResourceRelations (${resourceKey})`, {
-            error,
-            response,
-          });
-        }
-        return {
-          success: true,
-          data: data as PaginatedRelationRead,
-          error: null,
-          status: response.status,
-        };
-      } catch (error: unknown) {
-        return handleError(`getResourceRelations (${resourceKey})`, error);
       }
     },
     [authenticatedApiClient],
@@ -218,7 +173,12 @@ export const usePermitRelationApi = () => {
           pathParams,
           body,
         );
-        if (error) {
+        if (response.status === 409 || isDuplicateError(error)) {
+          const known = await getRelationByKey(pathParams.resource_id, body.key);
+          if (known.success && known.data?.subject_resource === body.subject_resource) return known;
+          return { success: false, error: 'Could not confirm matching relation', status: 409 };
+        }
+        if (error || !response.ok) {
           return handleError(`createRelation (${relationInput.key})`, {
             error,
             response,
@@ -229,7 +189,7 @@ export const usePermitRelationApi = () => {
         return handleError(`createRelation (${relationInput.key})`, error);
       }
     },
-    [authenticatedApiClient],
+    [authenticatedApiClient, getRelationByKey],
   );
 
   /**
@@ -242,24 +202,13 @@ export const usePermitRelationApi = () => {
     ): Promise<{ exists: boolean; data?: ResourceRoleRead | undefined }> => {
       const path = '/v2/schema/{proj_id}/{env_id}/resources/{resource_id}/roles/{role_id}';
       const pathParams = { resource_id: resourceKey, role_id: roleKey };
-      try {
-        const {
-          data: existingRole,
-          error,
-          response,
-        } = await authenticatedApiClient().GET(path, pathParams);
-        if (error && response?.status !== 404) {
-          /* Log non-404 */
-        }
-        return { exists: Boolean(existingRole && !error), data: existingRole };
-      } catch (error: unknown) {
-        let status: number | undefined;
-        if (isErrorWithResponse(error)) {
-          status = error.response?.status ?? error.status;
-        }
-        if (status === 404) return { exists: false };
-        return { exists: false };
+      const { data, error, response } = await authenticatedApiClient().GET(path, pathParams);
+      if (response.status === 404) return { exists: false };
+      if (error || response.status !== 200 || !data?.key) {
+        const reason = error || (response.status === 200 ? 'invalid role' : response.status);
+        throw new Error(`Failed to read role ${resourceKey}:${roleKey}: ${reason}`);
       }
+      return { exists: true, data };
     },
     [authenticatedApiClient],
   );
@@ -290,7 +239,7 @@ export const usePermitRelationApi = () => {
           pathParams,
           body,
         );
-        if (error && response?.status === 409) {
+        if (response.status === 409) {
           const finalCheck = await checkResourceRoleExists(resourceKey, roleKey);
           if (finalCheck.exists) {
             return { success: true, data: finalCheck.data, status: 200 };
@@ -300,7 +249,7 @@ export const usePermitRelationApi = () => {
             error: `Role creation conflict for ${roleKey} on ${resourceKey}, but could not fetch existing role.`,
             status: 409,
           };
-        } else if (error) {
+        } else if (error || !response.ok) {
           return handleError(`createResourceSpecificRole (${resourceKey}/${roleKey})`, {
             error,
             response,
@@ -340,45 +289,30 @@ export const usePermitRelationApi = () => {
       } = derivedRoleInput;
 
       try {
-        //Ensure derived role exists on subject resource
+        const relationKey = targetRelationKey || 'parent';
+        const lookup = await getRelationByKey(subjectResourceKey, relationKey);
+        const relation = lookup.data;
+        if (!lookup.success || relation?.key !== relationKey || !relation.subject_resource) {
+          const reason = lookup.error || 'invalid relation';
+          return {
+            success: false,
+            error: `Failed to read relation ${subjectResourceKey}:${relationKey}: ${reason}`,
+            status: lookup.status,
+          };
+        }
+
         const roleCreateResult = await createResourceSpecificRole(
           subjectResourceKey,
           derivedRoleKey,
         );
-        if (!roleCreateResult.success && ![200, 409].includes(roleCreateResult.status ?? 0)) {
+        if (!roleCreateResult.success) {
           return {
             success: false,
-            error: `Failed ensure derived role ${derivedRoleKey}: ${roleCreateResult.error}`,
+            error: `Failed to ensure derived role ${derivedRoleKey}: ${roleCreateResult.error}`,
             status: roleCreateResult.status,
           };
         }
 
-        // Find relation and object resource
-        const relationsResult = await getResourceRelations(subjectResourceKey);
-        const relationsDataArray =
-          (relationsResult.data as PaginatedRelationRead)?.data ??
-          (relationsResult.data as unknown as RelationRead[]) ??
-          [];
-        if (
-          !relationsResult.success ||
-          !Array.isArray(relationsDataArray) ||
-          relationsDataArray.length === 0
-        ) {
-          return {
-            success: false,
-            error: `No relations found for resource ${subjectResourceKey}`,
-            status: relationsResult.status,
-          };
-        }
-        const relation = targetRelationKey
-          ? relationsDataArray.find(candidate => candidate.key === targetRelationKey)
-          : relationsDataArray[0];
-        if (!relation || !relation.subject_resource || !relation.key) {
-          return {
-            success: false,
-            error: `Could not determine valid relation or target resource for ${subjectResourceKey}`,
-          };
-        }
         const objectResourceKey = relation.subject_resource;
         const relationToUseKey = relation.key;
 
@@ -387,44 +321,35 @@ export const usePermitRelationApi = () => {
           objectResourceKey,
           baseRoleKey,
         );
-        if (
-          !baseRoleCreateResult.success &&
-          ![200, 409].includes(baseRoleCreateResult.status ?? 0)
-        ) {
+        if (!baseRoleCreateResult.success) {
           return {
             success: false,
-            error: `Failed ensure base role ${baseRoleKey} on ${objectResourceKey}: ${baseRoleCreateResult.error}`,
+            error: `Failed to ensure base role ${baseRoleKey} on ${objectResourceKey}: ${baseRoleCreateResult.error}`,
             status: baseRoleCreateResult.status,
           };
         }
 
-        // Update the derived role with the granted_to rule
-        const updatePath = '/v2/schema/{proj_id}/{env_id}/resources/{resource_id}/roles/{role_id}';
-        const updatePathParams = {
-          resource_id: subjectResourceKey,
-          role_id: derivedRoleKey,
-        };
-        const updateBody: ResourceRoleUpdate = {
-          granted_to: {
-            users_with_role: [
-              {
-                role: baseRoleKey,
-                on_resource: objectResourceKey,
-                linked_by_relation: relationToUseKey,
-                when: { no_direct_roles_on_object: false },
-              },
-            ],
-            when: { no_direct_roles_on_object: false },
-          },
-          extends: [],
-        };
-        const { error, response } = await authenticatedApiClient().PATCH(
-          updatePath,
-          updatePathParams,
-          updateBody,
+        const existing = roleCreateResult.data?.granted_to?.users_with_role;
+        const assigned = existing?.some(
+          rule =>
+            rule.role === baseRoleKey &&
+            rule.on_resource === objectResourceKey &&
+            rule.linked_by_relation === relationToUseKey,
         );
-        if (error) {
-          return handleError(`${operation} PATCH`, { error, response });
+        if (!assigned) {
+          const { error, response } = await authenticatedApiClient().POST(
+            '/v2/schema/{proj_id}/{env_id}/resources/{resource_id}/roles/{role_id}/implicit_grants',
+            { resource_id: subjectResourceKey, role_id: derivedRoleKey },
+            {
+              role: baseRoleKey,
+              on_resource: objectResourceKey,
+              linked_by_relation: relationToUseKey,
+              when: { no_direct_roles_on_object: false },
+            },
+          );
+          if (error || response.status !== 200) {
+            return handleError(operation, { error, response });
+          }
         }
 
         const successData: DerivedRoleResponse = {
@@ -442,21 +367,20 @@ export const usePermitRelationApi = () => {
           success: true,
           data: successData,
           error: null,
-          status: response.status,
+          status: 200,
         };
       } catch (error: unknown) {
         return handleError(operation, error);
       }
     },
 
-    [authenticatedApiClient, createResourceSpecificRole, getResourceRelations],
+    [authenticatedApiClient, createResourceSpecificRole, getRelationByKey],
   );
 
   // Return memoized API functions
   return useMemo(
     () => ({
       getRelationByKey,
-      getResourceRelations,
       createRelation,
       createResourceSpecificRole,
       createDerivedRole,
@@ -465,7 +389,6 @@ export const usePermitRelationApi = () => {
     // Final dependency array for useMemo should include all returned functions
     [
       getRelationByKey,
-      getResourceRelations,
       createRelation,
       createResourceSpecificRole,
       createDerivedRole,

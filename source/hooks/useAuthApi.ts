@@ -9,8 +9,8 @@ export const useAuthApi = () => {
     cookie?: string | null,
   ) => await apiCall(`v2/auth/switch_org/${workspaceId}`, accessToken ?? '', cookie ?? '', 'POST');
 
-  const getLogin = async (token: string | null) =>
-    await apiCall('v2/auth/login', token ?? '', '', 'POST');
+  const getLogin = async (token: string | null, signal?: AbortSignal) =>
+    await apiCall('v2/auth/login', token ?? '', '', 'POST', { signal });
 
   return useMemo(
     () => ({

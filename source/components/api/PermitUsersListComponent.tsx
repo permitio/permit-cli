@@ -12,115 +12,94 @@ interface Props {
   options: zInfer<typeof options>;
 }
 
-// Transforms API data into table-friendly format while preserving type safety
-interface TableUserData extends Omit<UserData, 'roles'> {
-  '#': number; // Row number for better UX
-  roles: string; // Flattened for display
-}
+type ListState =
+  | { status: 'processing' }
+  | { status: 'done'; rows: object[]; count: number; pageCount: number }
+  | { status: 'error'; message: string };
 
-// UI configuration constants
 const MAX_KEY_LENGTH = 7;
-
-// UI helpers - consider moving to separate utils if reused
-const isObjectEmpty = (object: object) => Object.keys(object).length === 0;
-
-const formatRoles = (roles: { role: string; tenant: string }[]) => {
-  if (roles.length === 0) return '';
-  return roles.map(role => role.role).join('\n');
-};
-
-const getTenant = (roles: { role: string; tenant: string }[]) => {
-  if (roles.length === 0) return '';
-  const tenant = roles[0]?.tenant || '';
-  return tenant.length > MAX_KEY_LENGTH ? `${tenant.slice(0, MAX_KEY_LENGTH)}...` : tenant;
-};
+const headers = ['#', 'key', 'email', 'first_name', 'last_name', 'tenant', 'roles'];
 
 const truncateKey = (key: string, expand = false) => {
   if (expand) return key;
   return key.length > MAX_KEY_LENGTH ? `${key.slice(0, MAX_KEY_LENGTH)}...` : key;
 };
 
-// Main component handles data fetching, transformation and display
+function userRows(user: UserData, index: number, options: Props['options']) {
+  const offset = options.all ? 0 : (options.page - 1) * options.perPage;
+  const fields = {
+    '#': offset + index + 1,
+    key: truncateKey(user.key, options.expandKey),
+    email: user.email,
+    first_name: user.first_name,
+    last_name: user.last_name,
+  };
+  const tenants = user.associated_tenants ?? [];
+  const tenantRoles = tenants.flatMap(tenant =>
+    (tenant.roles ?? []).map(role => ({ tenant: tenant.tenant, role })),
+  );
+  const roles = tenantRoles.length > 0 ? tenantRoles : (user.roles ?? []);
+
+  if (!options.includeResourceInstanceRoles) {
+    return roles.length > 0
+      ? roles.map(({ tenant, role }) => ({
+          ...fields,
+          tenant: truncateKey(tenant, options.expandKey),
+          roles: role,
+        }))
+      : [{ ...fields, tenant: '', roles: '' }];
+  }
+
+  const rows = roles.map(({ tenant, role }) => ({ ...fields, tenant, roles: role, instance: '' }));
+  for (const tenant of tenants) {
+    for (const grant of tenant.resource_instance_roles ?? []) {
+      rows.push({
+        ...fields,
+        tenant: tenant.tenant,
+        roles: grant.role,
+        instance: `${grant.resource}:${grant.resource_instance}`,
+      });
+    }
+  }
+  return rows.length > 0 ? rows : [{ ...fields, tenant: '', roles: '', instance: '' }];
+}
+
 export default function PermitUsersListComponent({ options }: Props) {
   const auth = useAuth();
-  // Track loading/error states for better UX
-  const [status, setStatus] = useState<'processing' | 'done' | 'error'>('processing');
-  const [result, setResult] = useState<{
-    data: TableUserData[];
-    total_count: number;
-    page: number;
-  }>({
-    data: [],
-    total_count: 0,
-    page: 1,
-  });
+  const [state, setState] = useState<ListState>({ status: 'processing' });
 
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  // Transform API response into display-ready format
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const response = await usersApi.list({
-          auth,
-          projectId: options.projectId,
-          envId: options.envId,
-          apiKey: options.apiKey,
-          page: options.page,
-          perPage: options.perPage,
-          role: options.role,
-          tenant: options.tenant,
-        });
-
-        if (!response.success) {
-          throw new Error(response.error);
-        }
-
-        const rawUsersData = response.data?.data || [];
-        const usersData: TableUserData[] = rawUsersData.map((user, index) => ({
-          ...user,
-          '#': (options.page - 1) * options.perPage + index + 1,
-          key: truncateKey(user.key, options.expandKey),
-          tenant: getTenant(user.roles),
-          roles: formatRoles(user.roles),
-        }));
-
-        setResult({
-          data: usersData,
-          total_count: response.data?.total_count || 0,
-          page: response.data?.page || 1,
-        });
-        setStatus('done');
+        const { users, pageCount } = await usersApi.list({ ...options, auth });
+        const rows = users.flatMap((user, index) => userRows(user, index, options));
+        setState({ status: 'done', rows, count: users.length, pageCount });
       } catch (error) {
-        setResult({ data: [], total_count: 0, page: 0 });
-        setStatus('error');
-        setErrorMessage(error instanceof Error ? error.message : 'Unknown error occurred');
+        process.exitCode = 1;
+        setState({
+          status: 'error',
+          message: error instanceof Error ? error.message : String(error),
+        });
       }
     };
-
-    fetchData();
+    void fetchData();
   }, [options, auth]);
+
+  if (state.status === 'processing') return <Spinner type="dots" />;
+  if (state.status === 'error') return <Text color="red">✗ Error: {state.message}</Text>;
+  if (state.count === 0) return <Text>No users found.</Text>;
 
   return (
     <Box flexDirection="column">
-      {status === 'processing' && <Spinner type="dots" />}
-
-      {status === 'done' && !isObjectEmpty(result.data) && (
-        <>
-          <Text>
-            Showing {result.data.length} items
-            {options.all ? ' | All items' : ` | Page ${result.page || options.page}`} |{' '}
-            {result.total_count === undefined ? '' : `Total Pages: ${result.total_count}`}
-          </Text>
-          <TableComponent
-            data={result.data}
-            headers={['#', 'key', 'email', 'first_name', 'last_name', 'tenant', 'roles']}
-            headersHexColor={'#89CFF0'}
-          />
-        </>
-      )}
-
-      {status === 'error' && <Text color="red">✗ Error: {errorMessage}</Text>}
+      <Text>
+        Showing {state.count} items
+        {options.all ? ' | All items' : ` | Page ${options.page}`} | Total Pages: {state.pageCount}
+      </Text>
+      <TableComponent
+        data={state.rows}
+        headers={options.includeResourceInstanceRoles ? [...headers, 'instance'] : headers}
+        headersHexColor="#89CFF0"
+      />
     </Box>
   );
 }

@@ -1,3 +1,4 @@
+import { useResourcesApi } from '#src/hooks/useResourcesApi.js';
 import { useCallback, useMemo } from 'react';
 import useClient from '#src/hooks/useClient.js';
 
@@ -7,13 +8,7 @@ import useClient from '#src/hooks/useClient.js';
 export const usePermitResourceApi = () => {
   const { authenticatedApiClient } = useClient();
 
-  /**
-   * List all resources in the current environment
-   */
-  const listResources = useCallback(
-    async () => await authenticatedApiClient().GET('/v2/schema/{proj_id}/{env_id}/resources'),
-    [authenticatedApiClient],
-  );
+  const { getExistingResources: listResources } = useResourcesApi();
 
   /**
    * Creates a new resource in Permit

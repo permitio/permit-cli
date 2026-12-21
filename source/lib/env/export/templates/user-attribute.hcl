@@ -1,7 +1,7 @@
 {{#each attributes}}
-resource "permitio_user_attribute" "{{resourceKey}}" {
-  key         = "{{key}}"
-  type        = "{{type}}"
-  description = "{{formatDescription description}}"
+resource "permitio_user_attribute" "{{label}}" {
+  key         = {{quote key}}
+  type        = {{quote type}}
+  description = {{quote description}}
 }
 {{/each}}

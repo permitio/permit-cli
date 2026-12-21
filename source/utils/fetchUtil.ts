@@ -54,6 +54,10 @@ export async function fetchUtil<T>(
       };
     }
 
+    if (response.status === 204) {
+      return { success: true, status: response.status };
+    }
+
     // Try parsing JSON, handle errors if response isn't JSON
     try {
       const data: T = await response.json();

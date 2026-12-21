@@ -30,7 +30,9 @@ describe('OpenapiResults', () => {
     );
 
     expect(lastFrame()).toContain('Error: Failed to parse OpenAPI spec');
-    expect(lastFrame()).toContain('Please try again with a valid OpenAPI spec file');
+    expect(lastFrame()).toContain(
+      'Check the spec and inspect any completed changes before retrying',
+    );
   });
 
   it('should show success message when status is success', () => {
@@ -39,7 +41,7 @@ describe('OpenapiResults', () => {
     );
 
     expect(lastFrame()).toContain('OpenAPI spec successfully applied!');
-    expect(lastFrame()).toContain('Resources, actions, roles, and URL mappings have been created');
+    expect(lastFrame()).toContain('Finished applying the declared policy and URL mappings.');
   });
 
   it('should not show spinner when processing is done but still loading', () => {

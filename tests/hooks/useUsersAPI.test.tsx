@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { render } from 'ink-testing-library';
 import { Text } from 'ink';
-import { getMockFetchResponse } from '#tests/utils.js';
 import type { CreateUserBody } from '#src/hooks/useUserApi.js';
 import { useUserApi } from '#src/hooks/useUserApi.js';
 
@@ -14,14 +13,13 @@ describe('useUserApi', () => {
   });
 
   it('should create user', async () => {
-    (fetch as any).mockResolvedValueOnce({
-      ...getMockFetchResponse(),
-      json: async () => ({
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({
         key: 'user-1',
         firstName: 'First',
         lastName: 'Last',
       }),
-    });
+    );
 
     const TestComponent = () => {
       const { createUser } = useUserApi();

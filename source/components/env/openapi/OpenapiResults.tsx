@@ -34,7 +34,7 @@ export default function OpenapiResults({
     return (
       <Box flexDirection="column">
         <Text color="red">Error: {error}</Text>
-        <Text>Please try again with a valid OpenAPI spec file.</Text>
+        <Text>Check the spec and inspect any completed changes before retrying.</Text>
       </Box>
     );
   }
@@ -44,9 +44,7 @@ export default function OpenapiResults({
     return (
       <Box flexDirection="column">
         <Text color="green">✓ OpenAPI spec successfully applied!</Text>
-        <Text>
-          Resources, actions, roles, and URL mappings have been created based on the OpenAPI spec.
-        </Text>
+        <Text>Finished applying the declared policy and URL mappings.</Text>
       </Box>
     );
   }

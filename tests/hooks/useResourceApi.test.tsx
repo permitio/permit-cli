@@ -50,15 +50,14 @@ const TestComponent = ({
     try {
       if (operation === 'getExisting') {
         const results = await getExistingResources();
-        return [...results].join(',');
+        return [...results.keys()].join(',');
       } else if (operation === 'createBulk') {
         await createBulkResources(resources);
         return 'completed';
       }
       return '';
     } catch (error) {
-      console.error('Operation failed:', error);
-      return 'error';
+      return error instanceof Error ? error.message : String(error);
     }
   };
 
@@ -209,6 +208,16 @@ describe('useResourceApi', () => {
       name: 'New Resource',
       actions: {},
     });
+  });
+
+  it.each(['create', 'update'])('rejects an empty HTTP error during %s', async operation => {
+    const isUpdate = operation === 'update';
+    mockGetFn.mockResolvedValue({ data: isUpdate ? [{ key: 'test' }] : [], error: null });
+    const write = isUpdate ? mockPatchFn : mockPostFn;
+    write.mockResolvedValue({ response: new Response(null, { status: 403 }), error: null });
+    const { lastFrame } = render(<TestComponent operation="createBulk" />);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Status: error'));
+    expect(lastFrame()).toContain('HTTP 403');
   });
 
   it('should handle errors when creating resources', async () => {

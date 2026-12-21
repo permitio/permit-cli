@@ -1,7 +1,7 @@
 import React from 'react';
-import { Box, Newline, Text } from 'ink';
+import { Box, Text } from 'ink';
 import Spinner from '#src/components/Spinner.js';
-import { inspect } from 'util';
+import { inspect } from 'node:util';
 import { Select, TextInput } from '@inkjs/ui';
 import Fuse from 'fuse.js';
 import type { OpaPolicyProps } from '#src/commands/opa/policy.js';
@@ -17,65 +17,61 @@ interface Option {
   value: string;
 }
 
-interface QueryResult {
-  result: { result: PolicyItem[] };
-  status: number;
-}
-
 export default function OPAPolicyComponent({ options }: OpaPolicyProps) {
-  const [error, setError] = React.useState<Error | null>(null);
-  const [res, setRes] = React.useState<QueryResult>({
-    result: { result: [] },
-    status: 0,
-  });
+  const [error, setError] = React.useState<string>();
+  const [policies, setPolicies] = React.useState<PolicyItem[]>();
   const [selection, setSelection] = React.useState<PolicyItem | undefined>();
   const [selectionFilter, setSelectionFilter] = React.useState<string>('');
 
   const auth = useAuth();
 
-  const queryOPA = async (apiKey: string, path?: string) => {
-    const document = path ? `/${path}` : '';
-    const response = await fetch(`${options.serverUrl}/v1/policies${document}`, {
-      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
-    });
-    const data = await response.json();
-    setRes({ result: data, status: response.status });
-  };
-
   React.useEffect(() => {
-    if (auth.error) {
-      setError(new Error(auth.error));
-    }
-    if (!auth.loading) {
-      const performQuery = async () => {
-        await queryOPA(auth.authToken);
-      };
-      performQuery().catch(error_ => setError(error_));
-    }
-  }, [options.apiKey, options.serverUrl, auth]);
+    if (auth.loading) return;
+    const queryOPA = async () => {
+      try {
+        if (auth.error) throw new Error(auth.error);
+        const response = await fetch(`${options.serverUrl}/v1/policies`, {
+          headers: auth.authToken ? { Authorization: `Bearer ${auth.authToken}` } : {},
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data: unknown = await response.json();
+        if (
+          !data ||
+          typeof data !== 'object' ||
+          !('result' in data) ||
+          !Array.isArray(data.result) ||
+          !data.result.every(item => typeof item?.id === 'string')
+        ) {
+          throw new Error('Invalid OPA policy list');
+        }
+        setPolicies(data.result);
+      } catch (error_) {
+        process.exitCode = 1;
+        setError(error_ instanceof Error ? error_.message : String(error_));
+      }
+    };
+    void queryOPA();
+  }, [options.serverUrl, auth]);
 
-  const policyItems: Option[] = res.result.result.map(i => ({
+  const policyItems: Option[] = (policies ?? []).map(i => ({
     label: i.id,
     value: i.id,
   }));
 
-  const fuse = new Fuse(policyItems, {
-    keys: ['label', 'id'],
-    minMatchCharLength: 0,
-  });
-  const filtered = fuse.search(selectionFilter).map(i => i.item);
-  const view = filtered.length === 0 ? policyItems : filtered;
+  const view = selectionFilter
+    ? new Fuse(policyItems, { keys: ['label'] }).search(selectionFilter).map(match => match.item)
+    : policyItems;
 
   const handleSelection = (selectedValue: string) => {
-    const selectedPolicy = res.result.result.find(policy => policy.id === selectedValue);
+    const selectedPolicy = policies?.find(policy => policy.id === selectedValue);
     setSelection(selectedPolicy);
   };
 
   return (
     <>
       <Text color={'green'}>Listing Policies on Opa Server={options.serverUrl}</Text>
-      {res.status === 0 && error === null && <Spinner type="dots" />}
-      {res.status === 200 && (
+      {!policies && !error && <Spinner type="dots" />}
+      {policies && (
         <>
           {!selection && (
             <>
@@ -86,16 +82,13 @@ export default function OPAPolicyComponent({ options }: OpaPolicyProps) {
               <Box flexDirection="column" gap={1}>
                 <TextInput
                   placeholder="Type text to filter list"
-                  onSubmit={(value: string) => {
-                    const selectedPolicy = res.result.result.find(policy => policy.id === value);
-                    setSelection(selectedPolicy);
-                  }}
+                  onSubmit={handleSelection}
                   onChange={setSelectionFilter}
-                  suggestions={policyItems.map(i => i.label)}
+                  suggestions={view.map(i => i.label)}
                 />
               </Box>
               <Box padding={2} flexDirection="column" gap={1}>
-                <Select options={policyItems} onChange={handleSelection} />
+                {view.length > 0 && <Select options={view} onChange={handleSelection} />}
               </Box>
             </>
           )}
@@ -112,19 +105,7 @@ export default function OPAPolicyComponent({ options }: OpaPolicyProps) {
           )}
         </>
       )}
-      {error && (
-        <Box>
-          <Text color="red">Request failed: {JSON.stringify(error)}</Text>
-          <Newline />
-          <Text>
-            {inspect(res, {
-              colors: true,
-              depth: null,
-              maxArrayLength: Infinity,
-            })}
-          </Text>
-        </Box>
-      )}
+      {error && <Text color="red">Request failed: {error}</Text>}
     </>
   );
 }

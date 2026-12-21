@@ -1,10 +1,15 @@
 import React from 'react';
 import zod from 'zod';
 import { option } from 'pastel';
-import { AuthProvider } from '#src/components/AuthProvider.js';
+import { AuthProvider, useAuth } from '#src/components/AuthProvider.js';
+import { acceptsSourceKey, isAuditEndpoint, isDefaultSource } from '#src/lib/auditReplay.js';
 import TestRunAuditComponent from '#src/components/test/TestRunAuditComponent.js';
 
 export const description = 'Test PDP against audit logs to find differences in behavior';
+
+const endpoint = zod.string().refine(isAuditEndpoint, {
+  message: 'Use an HTTPS URL without credentials, query or fragment. Local HTTP is supported.',
+});
 
 export const options = zod.object({
   apiKey: zod
@@ -12,18 +17,20 @@ export const options = zod.object({
     .optional()
     .describe(
       option({
-        description: 'Your Permit.io API key',
+        description: 'Source environment key (or set PERMIT_API_KEY)',
       }),
     ),
-  pdpUrl: zod
-    .string()
-    .default('http://localhost:7766')
+  apiUrl: endpoint
+    .optional()
     .describe(
-      option({
-        description: 'URL of the (new) PDP where you want to check the decisions',
-        alias: 'p',
-      }),
+      option({ description: 'Source API base URL. Alternate sources require an explicit key.' }),
     ),
+  pdpUrl: endpoint.default('http://localhost:7766').describe(
+    option({
+      description: 'Target PDP URL. Set PERMIT_PDP_API_KEY for a separate target credential.',
+      alias: 'p',
+    }),
+  ),
   timeFrame: zod
     .number()
     .min(6)
@@ -31,7 +38,7 @@ export const options = zod.object({
     .default(24)
     .describe(
       option({
-        description: 'Number of hours to fetch audit logs for (6-72). Default value is 24',
+        description: 'Number of hours of audit logs to replay (6-72)',
         alias: 't',
       }),
     ),
@@ -49,7 +56,8 @@ export const options = zod.object({
     .optional()
     .describe(
       option({
-        description: 'Users to filter logs by (can be specified multiple times)',
+        description: 'Filter logs by user keys or email addresses',
+        valueDescription: 'user',
         alias: 'u',
       }),
     ),
@@ -58,7 +66,8 @@ export const options = zod.object({
     .optional()
     .describe(
       option({
-        description: 'Resources to filter logs by (can be specified multiple times)',
+        description: 'Filter logs by resource',
+        valueDescription: 'resource',
         alias: 'r',
       }),
     ),
@@ -90,6 +99,7 @@ export const options = zod.object({
     ),
   maxLogs: zod
     .number()
+    .int()
     .positive()
     .optional()
     .default(1000)
@@ -101,14 +111,25 @@ export const options = zod.object({
     ),
 });
 
-interface Props {
-  options: zod.infer<typeof options>;
+export type AuditOptions = zod.infer<typeof options>;
+
+function SavedAudit({ options: args }: { options: AuditOptions }) {
+  const { authToken, scope } = useAuth();
+  return <TestRunAuditComponent options={args} sourceKey={authToken} scope={scope} />;
 }
 
-export default function Audit({ options: args }: Props) {
-  return (
-    <AuthProvider permit_key={args.apiKey} scope={'environment'}>
-      <TestRunAuditComponent options={args} />
-    </AuthProvider>
-  );
+export default function Audit({ options: args }: { options: AuditOptions }) {
+  const sourceKey = args.apiKey ?? process.env['PERMIT_API_KEY'];
+  if (
+    !sourceKey &&
+    isDefaultSource(args.apiUrl) &&
+    (process.env['PERMIT_PDP_API_KEY'] || acceptsSourceKey(args.pdpUrl))
+  ) {
+    return (
+      <AuthProvider scope="environment">
+        <SavedAudit options={args} />
+      </AuthProvider>
+    );
+  }
+  return <TestRunAuditComponent options={args} sourceKey={sourceKey} />;
 }

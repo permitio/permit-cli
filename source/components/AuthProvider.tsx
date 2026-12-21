@@ -6,7 +6,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Newline, Text } from 'ink';
+import { Newline, Text, useApp } from 'ink';
 import { loadAuthToken, loadRegion } from '#src/lib/auth.js';
 import { RetiredRegionError } from '#src/config.js';
 import Login from '#src/commands/login.js';
@@ -23,7 +23,7 @@ import { globalScopeGetterSetter, globalTokenGetterSetter } from '#src/hooks/use
 // Before), but a retired region such as 'eu' is rethrown so the caller can
 // Stop with a clear error instead of silently sending old-region credentials
 // To the US endpoints.
-const loadStoredRegion = async (): Promise<void> => {
+export const loadStoredRegion = async (): Promise<void> => {
   try {
     await loadRegion();
   } catch (error) {
@@ -89,12 +89,13 @@ export function AuthProvider({ children, permit_key: key, scope, skipLogin }: Au
   const [currentScope, setCurrentScope] = useState<ApiKeyScope | null | undefined>(null);
   const [keyCreated, setKeyCreated] = useState<boolean>(false);
 
-  // Handles all the error
+  const { exit } = useApp();
   useEffect(() => {
     if (error) {
-      process.exit(1);
+      process.exitCode = 1;
+      exit();
     }
-  }, [error]);
+  }, [error, exit]);
 
   useEffect(() => {
     if (state === 'skip-login') {
@@ -180,7 +181,11 @@ export function AuthProvider({ children, permit_key: key, scope, skipLogin }: Au
           valid,
           scope: keyScope,
           error: requestError,
-        } = await validateApiKeyScope(key ?? '', scope ?? 'environment');
+        } = await validateApiKeyScope(key ?? '', scope ?? 'environment').catch(() => ({
+          valid: false,
+          scope: null,
+          error: 'Could not validate the API key. Check your connection and retry.',
+        }));
         if (!valid || requestError) {
           setError(requestError?.toString() ?? 'Invalid Key Provided');
         } else {
@@ -303,12 +308,14 @@ export function AuthProvider({ children, permit_key: key, scope, skipLogin }: Au
     setCookie(loginCookie);
   }, []);
 
+  if (error) return <Text>{error}</Text>;
+
   return (
     <>
       {state === 'loading' && <Text>Loading Token</Text>}
       {(state === 'organization' || state === 'project') && (
         <>
-          <LoginFlow onSuccess={onLoginSuccess} onError={setError} />
+          {!internalAuthToken && <LoginFlow onSuccess={onLoginSuccess} onError={setError} />}
           {internalAuthToken && cookie && !organization && (
             <SelectOrganization
               accessToken={internalAuthToken}
@@ -359,11 +366,10 @@ export function AuthProvider({ children, permit_key: key, scope, skipLogin }: Au
               scope: currentScope,
             }}
           >
-            {!loading && !error && children}
+            {!loading && children}
           </AuthContext.Provider>
         </>
       )}
-      {error && <Text>{error}</Text>}
     </>
   );
 }

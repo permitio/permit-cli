@@ -17,7 +17,7 @@ export const useResourcesApi = () => {
   const getExistingResources = useCallback(async () => {
     try {
       const client = authenticatedApiClient();
-      let allResources: { key: string }[] = [];
+      const allResources = new Map<string, ResourceRead>();
       let page = 1;
       const perPage = 100;
       while (true) {
@@ -29,73 +29,93 @@ export const useResourcesApi = () => {
         );
         const { error } = result;
 
-        if (error) throw new Error(error);
-        if (!result.data) {
-          setErrorMessage('No resources found');
-          break;
+        if (error || result.response?.ok === false) {
+          throw new Error(error || `Failed to read resources on page ${page}`);
         }
-
-        let resources: { key: string }[] = [];
-        const raw = result.data;
-        if (Array.isArray(raw)) {
-          resources = raw;
-        } else if (raw && Array.isArray(raw.data)) {
-          resources = raw.data;
-        } else {
-          setErrorMessage('Invalid resource data format');
-          break;
+        const { data } = result;
+        const resources = Array.isArray(data) ? data : data?.data;
+        if (!Array.isArray(resources) || resources.some(resource => !resource?.key)) {
+          throw new Error('Invalid resource data format');
         }
-
-        allResources = [...allResources, ...resources];
-        if (resources.length < perPage) {
-          break;
+        const before = allResources.size;
+        for (const resource of resources) allResources.set(resource.key, resource);
+        const more = Array.isArray(data)
+          ? resources.length === perPage
+          : page < (data?.page_count ?? 0) || allResources.size < (data?.total_count ?? 0);
+        if (!more) break;
+        if (allResources.size === before) {
+          throw new Error(`Incomplete resource list on page ${page}`);
         }
         page++;
       }
-      return new Set(allResources.map(resource => resource.key));
+      return allResources;
     } catch (error) {
       setErrorMessage((error as Error).message);
-      return new Set();
+      throw error;
     }
   }, [authenticatedApiClient]);
 
   const createBulkResources = useCallback(
-    async (resources: components['schemas']['ResourceCreate'][]) => {
+    async (
+      resources: components['schemas']['ResourceCreate'][],
+      mode: 'add' | 'replace' = 'replace',
+    ) => {
       setStatus('processing');
       setErrorMessage(null);
 
       try {
         const client = authenticatedApiClient();
-        const existingResourceKeys = await getExistingResources();
+        const existing = await getExistingResources();
 
         // Separate existing and new resources
-        const existingResources = resources.filter(resource =>
-          existingResourceKeys.has(resource.key),
-        );
-        const newResources = resources.filter(resource => !existingResourceKeys.has(resource.key));
+        const existingResources = resources.filter(resource => existing.has(resource.key));
+        const newResources = resources.filter(resource => !existing.has(resource.key));
 
         // Create new resources with POST
         for (const resource of newResources) {
-          const { error } = await client.POST(
+          const { error, response } = await client.POST(
             `/v2/schema/{proj_id}/{env_id}/resources`,
             undefined,
             resource,
           );
 
-          if (error) throw new Error(error);
+          if (error || response?.ok === false) {
+            throw new Error(
+              error || `Failed to create resource ${resource.key}: HTTP ${response.status}`,
+            );
+          }
         }
 
         // Update existing resources with PATCH
         for (const resource of existingResources) {
-          const { key, ...resourceToUpdate } = resource;
+          const { key, actions, ...metadata } = resource;
 
-          const { error } = await client.PATCH(
+          const { error, response } = await client.PATCH(
             `/v2/schema/{proj_id}/{env_id}/resources/{resource_id}`,
             { resource_id: key },
-            resourceToUpdate,
+            mode === 'add' ? metadata : { ...metadata, actions },
             undefined,
           );
-          if (error) throw new Error(error);
+          if (error || response?.ok === false) {
+            throw new Error(error || `Failed to update resource ${key}: HTTP ${response.status}`);
+          }
+          if (mode === 'add') {
+            const current = existing.get(key);
+            const missing = Object.entries(actions).filter(
+              ([action]) => !Object.hasOwn(current?.actions ?? {}, action),
+            );
+            for (const [action, fields] of missing) {
+              const result = await client.POST(
+                '/v2/schema/{proj_id}/{env_id}/resources/{resource_id}/actions',
+                { resource_id: key },
+                { ...fields, key: action, name: fields.name || action },
+              );
+              if (result.error || !result.response.ok) {
+                const reason = result.error || result.response.status;
+                throw new Error(`Failed to add action ${key}:${action}: ${reason}`);
+              }
+            }
+          }
         }
 
         setStatus('done');

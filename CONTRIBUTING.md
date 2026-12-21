@@ -45,6 +45,21 @@ pnpm exec prek run --all-files
 Pin dependencies exactly. The workspace disables installation scripts and holds new
 versions for seven days. The pre-commit hooks and CI use the same checks.
 
+### Notification checks
+
+The weekly security and npm release notifications have a separate Node test suite.
+Run it from the repository root with Bash and jq available. It uses synthetic reports
+and mocks Slack delivery, including the fallback steps from the workflows.
+
+```sh
+pnpm exec tsc -p .github/scripts
+node --test .github/scripts/*.test.ts
+node .github/scripts/slack-previews.ts
+```
+
+The last command writes examples to the ignored `.github/scripts/slack-previews/`
+directory. A clean scan produces no message. Keep the generated previews out of Git.
+
 ## Releases
 
 A published GitHub release builds from a semver tag on the history of `main`.

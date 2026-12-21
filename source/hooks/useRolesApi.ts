@@ -1,16 +1,19 @@
-import useClient from '#src/hooks/useClient.js';
 import { useCallback, useMemo, useState } from 'react';
+import useClient from '#src/hooks/useClient.js';
 import type { components } from '#src/lib/api/v1.js';
 
 export type RoleRead = components['schemas']['RoleRead'];
 export type RoleAssignmentCreate = components['schemas']['RoleAssignmentCreate'];
+
+const rolesPath = '/v2/schema/{proj_id}/{env_id}/roles';
+const pageSize = 100;
 
 export const useRolesApi = () => {
   const { authenticatedApiClient } = useClient();
   const [status, setStatus] = useState<'idle' | 'processing' | 'done' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const getRoles = useCallback(
-    async () => await authenticatedApiClient().GET('/v2/schema/{proj_id}/{env_id}/roles'),
+    async () => await authenticatedApiClient().GET(rolesPath),
     [authenticatedApiClient],
   );
 
@@ -24,76 +27,73 @@ export const useRolesApi = () => {
     [authenticatedApiClient],
   );
 
-  const getExistingRoles = useCallback(async (): Promise<Set<string>> => {
-    try {
-      const client = authenticatedApiClient();
-      const { data, error } = await client.GET(`/v2/schema/{proj_id}/{env_id}/roles`);
-
-      if (error) throw new Error(error);
-      const rolesData = data;
-
-      let rolesArray: { key: string }[] = [];
-
-      if (Array.isArray(rolesData)) {
-        // Case: RoleRead[]
-        rolesArray = rolesData;
-      } else if (Array.isArray(rolesData?.data)) {
-        // Case: PaginatedResult_RoleRead_
-        rolesArray = rolesData.data;
-      } else {
-        setErrorMessage('Invalid roles response format');
-        return new Set();
+  const getExistingRoles = useCallback(async () => {
+    const client = authenticatedApiClient();
+    const keys = new Set<string>();
+    for (let page = 1; ; page++) {
+      const { data, error, response } = await client.GET(rolesPath, undefined, undefined, {
+        page,
+        per_page: pageSize,
+      });
+      if (error || !response.ok) {
+        throw new Error(`Failed to read roles on page ${page}: ${error || response.status}`);
       }
-
-      return new Set(rolesArray.map(role => role.key));
-    } catch (error) {
-      setErrorMessage((error as Error).message);
-      return new Set();
+      const entries = Array.isArray(data) ? data : data?.data;
+      if (
+        !Array.isArray(entries) ||
+        entries.some(role => !role?.key || typeof role.key !== 'string')
+      ) {
+        throw new Error(`Invalid roles response on page ${page}`);
+      }
+      const before = keys.size;
+      for (const role of entries) keys.add(role.key);
+      const more = Array.isArray(data)
+        ? entries.length === pageSize
+        : page < (data?.page_count ?? 0) || keys.size < (data?.total_count ?? 0);
+      if (!more) return keys;
+      if (keys.size === before) throw new Error(`Incomplete roles response on page ${page}`);
     }
   }, [authenticatedApiClient]);
 
   const createBulkRoles = useCallback(
-    async (roles: components['schemas']['RoleCreate'][]) => {
+    async (roles: components['schemas']['RoleCreate'][], knownRoles?: ReadonlySet<string>) => {
       setStatus('processing');
       setErrorMessage(null);
 
       try {
         const client = authenticatedApiClient();
-        const existingRoleKeys = await getExistingRoles();
-
-        // Separate existing and new roles
-        const existingRoles = roles.filter(role => existingRoleKeys.has(role.key));
-        const newRoles = roles.filter(role => !existingRoleKeys.has(role.key));
-
-        // Create new roles with POST
-        for (const role of newRoles) {
-          const { error } = await client.POST(
-            `/v2/schema/{proj_id}/{env_id}/roles`,
-            undefined,
-            role,
-          );
-
-          if (error) throw new Error(error);
+        const existing = new Set(knownRoles ?? (await getExistingRoles()));
+        for (const role of roles) {
+          const { key } = role;
+          const permissions = [...new Set(role.permissions)];
+          let needsGrant = existing.has(key);
+          if (!needsGrant) {
+            const result = await client.POST(rolesPath, undefined, { ...role, permissions });
+            if (!result.response.ok && result.response.status !== 409) {
+              throw new Error(
+                `Failed to create role ${key}: ${result.error || result.response.status}`,
+              );
+            }
+            needsGrant = result.response.status === 409;
+            existing.add(key);
+          }
+          if (needsGrant && permissions.length > 0) {
+            const { error, response } = await client.POST(
+              `${rolesPath}/{role_id}/permissions`,
+              { role_id: key },
+              { permissions },
+            );
+            if (error || !response.ok) {
+              throw new Error(
+                `Failed to grant permissions to role ${key}: ${error || response.status}`,
+              );
+            }
+          }
         }
-
-        // Update existing roles with PATCH
-        for (const role of existingRoles) {
-          const { key, ...roleToUpdate } = role;
-
-          const { error } = await client.PATCH(
-            `/v2/schema/{proj_id}/{env_id}/roles/{role_id}`,
-            { role_id: key },
-            roleToUpdate,
-            undefined,
-          );
-
-          if (error) throw new Error(`${error}at patch role`);
-        }
-
         setStatus('done');
       } catch (error) {
         setStatus('error');
-        setErrorMessage((error as Error).message);
+        setErrorMessage(error instanceof Error ? error.message : String(error));
         throw error;
       }
     },

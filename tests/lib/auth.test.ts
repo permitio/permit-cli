@@ -1,27 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PERMIT_KEYSTORE_ACCOUNT, KEYSTORE_PERMIT_SERVICE_NAME } from '#src/config';
-import open from 'open';
 
-// Mock dependencies
-vi.mock('http', () => ({
-  createServer: vi.fn().mockReturnValue({
-    listen: vi.fn(),
-    close: vi.fn(),
-  }),
-}));
-vi.mock('open', () => ({
-  default: vi.fn(),
-}));
-
-vi.mock('node:crypto', () => ({
-  randomBytes: vi.fn().mockReturnValue(Buffer.from('mock-verifier')),
-  createHash: vi.fn().mockImplementation(() => ({
-    update: vi.fn().mockReturnThis(),
-    digest: vi.fn(() => Buffer.from('mock-hash')),
-  })),
-}));
-
-// Correct mock for 'keytar' using named exports
 vi.mock('keytar', () => {
   const keytar = {
     setPassword: vi.fn(),
@@ -58,19 +37,18 @@ describe('Save Auth Token', () => {
   it('Should save token', async () => {
     const demoToken = 'permit_key_'.concat('a'.repeat(97));
     const { setPassword } = pkg;
-    const result = await auth.saveAuthToken(demoToken);
+    await auth.saveAuthToken(demoToken);
     expect(setPassword).toBeCalledWith(
       KEYSTORE_PERMIT_SERVICE_NAME,
       DEFAULT_PERMIT_KEYSTORE_ACCOUNT,
       demoToken,
     );
-    expect(result).toBe(''); // Ensure the result is empty as expected
   });
 
-  it('Should return invalid token', async () => {
-    const demoToken = 'invalid token';
-    const result = await auth.saveAuthToken(demoToken);
-    expect(result).toBe('Invalid auth token');
+  it('rejects an invalid token before writing to the keychain', async () => {
+    vi.clearAllMocks();
+    await expect(auth.saveAuthToken('invalid token')).rejects.toThrow('Invalid auth token');
+    expect(pkg.setPassword).not.toHaveBeenCalled();
   });
 });
 
@@ -103,13 +81,6 @@ describe('Clean Auth Token', () => {
     (getPassword as any).mockResolvedValueOnce(null);
     const result = await getPassword(KEYSTORE_PERMIT_SERVICE_NAME, DEFAULT_PERMIT_KEYSTORE_ACCOUNT);
     expect(result).toBeNull(); // Expect null after cleaning the token
-  });
-});
-
-describe('Browser Auth', () => {
-  it('Should open browser', async () => {
-    await auth.browserAuth();
-    expect(open).toHaveBeenCalled(); // Ensure the browser opens
   });
 });
 

@@ -54,9 +54,7 @@ export default function CreateSimpleWizard({
   );
 
   const { createBulkResources } = useResourcesApi();
-  const { createBulkRoles } = useRolesApi();
-
-  // Handle preset data processing
+  const { createBulkRoles, getExistingRoles } = useRolesApi();
 
   // Handle completion or error states
   useEffect(() => {
@@ -114,16 +112,15 @@ export default function CreateSimpleWizard({
     ) => {
       setStatus('processing');
       try {
-        await createBulkResources(resourcesToCreate || resources);
-        await createBulkRoles(roles);
+        const existingRoles = await getExistingRoles();
+        await createBulkResources(resourcesToCreate || resources, 'add');
+        await createBulkRoles(roles, existingRoles);
         setStatus('success');
-        setResources([]);
       } catch (error_) {
         handleError(`Failed to create policy: ${(error_ as Error).message}`);
-        setResources([]);
       }
     },
-    [createBulkResources, createBulkRoles, resources, handleError],
+    [createBulkResources, createBulkRoles, getExistingRoles, resources, handleError],
   );
 
   useEffect(() => {

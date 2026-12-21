@@ -1,147 +1,75 @@
 import type { ExportClient } from '#src/lib/env/export/client.js';
 import type { HCLGenerator, WarningCollector } from '#src/lib/env/export/types.js';
-import { createSafeId } from '#src/lib/env/export/utils.js';
-import Handlebars from 'handlebars';
-import { readFileSync } from 'fs';
-import { join } from 'path';
-import type { components } from '#src/lib/api/v1.js';
-import he from 'he';
-
-// Helper function to unescape HTML entities using the he library
-function unescapeHtml(text: string | undefined): string {
-  if (!text) return '';
-  return he.decode(text);
-}
+import { createSafeId, hclTemplate } from '#src/lib/env/export/utils.js';
 
 interface RelationData {
-  relation_id: string;
+  label: string;
   name: string;
   key: string;
-  description?: string;
-  subject_resource: string;
-  object_resource: string;
-  subject_resource_ref: string;
-  object_resource_ref: string;
-  dependencies: string[];
+  description: string;
+  subject: string;
+  object: string;
 }
 
 export class RelationGenerator implements HCLGenerator {
   name = 'relation';
-  private template: Handlebars.TemplateDelegate<{ relations: RelationData[] }>;
-  private relationIdMap = new Map<string, string>();
+  private readonly template = hclTemplate<{ relations: RelationData[] }>('relation.hcl');
+  private readonly relationIdMap = new Map<string, string>();
 
   constructor(
     private permit: ExportClient,
     private warningCollector: WarningCollector,
-  ) {
-    const templatePath = join(import.meta.dirname, '../templates/relation.hcl');
-    const templateContent = readFileSync(templatePath, 'utf8');
-    this.template = Handlebars.compile(templateContent);
-  }
+  ) {}
 
-  public getRelationIdMap(): Map<string, string> {
+  /** Look up the exact declaration for each subject, relation and object. */
+  getRelationIdMap(): Map<string, string> {
     return this.relationIdMap;
   }
 
-  // Generate a relation ID based on the relationship semantics
-  private generateRelationId(
-    subjectResource: string,
-    relation: components['schemas']['RelationRead'],
-    objectResource: string,
-  ): string {
-    const objectFirstRelations = ['owner', 'part'];
-
-    if (relation.key && objectFirstRelations.includes(relation.key)) {
-      return `${objectResource}_${subjectResource}`;
-    }
-
-    return `${subjectResource}_${objectResource}`;
-  }
-
-  private async getAllResourceRelations(): Promise<RelationData[]> {
-    const relations: RelationData[] = [];
-    const processedRelations = new Set<string>();
-
-    // Clear existing data
+  async generateHCL(): Promise<string> {
     this.relationIdMap.clear();
-
     try {
-      const resources = await this.permit.api.resources.list();
-
+      const all = await this.permit.api.resources.list();
+      const resources = all.filter(resource => resource.key && resource.key !== '__user');
+      const keys = new Map(resources.map(resource => [resource.id, resource.key]));
+      const exported = new Set(resources.map(resource => resource.key));
+      const relations: RelationData[] = [];
       for (const resource of resources) {
-        if (!resource.key) continue;
-
+        const resourceKey = resource.key;
         try {
-          const resourceRelations = await this.permit.api.resourceRelations.list({
-            resourceKey: resource.key,
-          });
-
-          for (const relation of resourceRelations) {
-            if (!relation.key || !relation.subject_resource || !relation.object_resource) {
+          const rows = await this.permit.api.resourceRelations.list({ resourceKey });
+          for (const row of rows) {
+            const subject = keys.get(row.subject_resource) ?? row.subject_resource;
+            const object = keys.get(row.object_resource) ?? row.object_resource;
+            if (!row.key || !exported.has(subject) || !exported.has(object)) {
+              this.warningCollector.addWarning(
+                `Invalid or unresolved relation "${row.key}" on "${resourceKey}".`,
+              );
               continue;
             }
-
-            // Use a unique identifier for tracking processed relations
-            const relationKey = `${relation.subject_resource}_${relation.key}_${relation.object_resource}`;
-
-            if (!processedRelations.has(relationKey)) {
-              const safeSubjectResource = createSafeId(relation.subject_resource);
-              const safeObjectResource = createSafeId(relation.object_resource);
-
-              // Generate a relation ID based on subject and object resources
-              const relationId = this.generateRelationId(
-                safeSubjectResource,
-                relation,
-                safeObjectResource,
-              );
-
-              // Store the relation with its Terraform resource name
-              relations.push({
-                relation_id: relationId,
-                name: unescapeHtml(relation.name) || relation.key,
-                key: relation.key,
-                description: unescapeHtml(relation.description),
-                subject_resource: safeSubjectResource,
-                object_resource: safeObjectResource,
-                // Reference to the resource's key property for Terraform
-                subject_resource_ref: `permitio_resource.${safeSubjectResource}.key`,
-                object_resource_ref: `permitio_resource.${safeObjectResource}.key`,
-                dependencies: [
-                  `permitio_resource.${safeObjectResource}`,
-                  `permitio_resource.${safeSubjectResource}`,
-                ],
-              });
-
-              // IMPORTANT: Store the relation ID mapping for use by RoleDerivationGenerator
-              const relationLookupKey = `${relation.subject_resource}:${relation.key}:${relation.object_resource}`;
-              this.relationIdMap.set(relationLookupKey, relationId);
-
-              processedRelations.add(relationKey);
-            }
+            const lookup = `${subject}:${row.key}:${object}`;
+            if (this.relationIdMap.has(lookup)) continue;
+            const label = createSafeId(subject, row.key, object);
+            this.relationIdMap.set(lookup, label);
+            relations.push({
+              label,
+              name: row.name || row.key,
+              key: row.key,
+              description: row.description ?? '',
+              subject: createSafeId(subject),
+              object: createSafeId(object),
+            });
           }
         } catch (error) {
           this.warningCollector.addWarning(
-            `Failed to get relations for resource '${resource.key}': ${error}`,
+            `Failed to get relations for resource '${resourceKey}': ${error}`,
           );
         }
       }
+      return relations.length > 0 ? `\n# Relations\n${this.template({ relations })}` : '';
     } catch (error) {
-      this.warningCollector.addWarning(`Failed to fetch resources: ${error}`);
-    }
-
-    return relations;
-  }
-
-  async generateHCL(): Promise<string> {
-    try {
-      const relations = await this.getAllResourceRelations();
-
-      if (relations.length === 0) return '';
-
-      const hcl = this.template({ relations });
-      return `\n# Relations\n${hcl}`;
-    } catch (error) {
-      this.warningCollector.addWarning(`Failed to generate relations: ${error}`);
+      this.relationIdMap.clear();
+      this.warningCollector.addWarning(`Failed to export relations: ${error}`);
       return '';
     }
   }

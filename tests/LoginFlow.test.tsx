@@ -1,134 +1,123 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import LoginFlow from '#src/components/LoginFlow.js';
-import { authCallbackServer, browserAuth, tokenType, TokenType } from '#src/lib/auth.js';
-import { useAuthApi } from '#src/hooks/useAuthApi.js';
-import delay from 'delay';
+import { browserAuth } from '#src/lib/auth.js';
 
-vi.mock('#src/lib/auth.js', () => ({
+vi.mock('#src/lib/auth.js', async original => ({
+  ...(await original()),
   browserAuth: vi.fn(),
-  authCallbackServer: vi.fn(),
-  tokenType: vi.fn(),
-  TokenType: {
-    APIToken: 'APIToken',
-  },
 }));
 
-vi.mock('#src/hooks/useAuthApi.js', () => ({
-  useAuthApi: vi.fn(() => ({
-    getLogin: vi.fn(),
-  })),
-}));
+const onSuccess = vi.fn();
+const onError = vi.fn();
 
 beforeEach(() => {
-  vi.restoreAllMocks();
+  vi.stubGlobal('fetch', vi.fn());
 });
 
-describe('LoginFlow Component', () => {
-  it('should handle valid API key and call onSuccess', async () => {
-    vi.mocked(tokenType).mockReturnValue(TokenType.APIToken);
-    const onSuccess = vi.fn();
-    const onError = vi.fn();
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+});
 
-    const { lastFrame } = render(
-      <LoginFlow apiKey="valid_api_key" onSuccess={onSuccess} onError={onError} />,
-    );
-
-    await delay(50); // Allow async operations to complete
-
-    expect(onSuccess).toHaveBeenCalledWith('valid_api_key', '');
+describe('LoginFlow', () => {
+  it('accepts an API key without opening a browser', async () => {
+    const apiKey = `permit_key_${'a'.repeat(97)}`;
+    render(<LoginFlow apiKey={apiKey} onSuccess={onSuccess} onError={onError} />);
+    await vi.waitFor(() => expect(onSuccess).toHaveBeenCalledExactlyOnceWith(apiKey, ''));
     expect(onError).not.toHaveBeenCalled();
-    expect(lastFrame()).not.toMatch(/Logging in.../u);
-    expect(lastFrame()).toMatch(/Login to Permit/u);
+    expect(browserAuth).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('should handle invalid API key and call onError', async () => {
-    vi.mocked(tokenType).mockReturnValue(TokenType.Invalid);
-    const onSuccess = vi.fn();
-    const onError = vi.fn();
+  it.each(['invalid', ''])(
+    'rejects invalid keys without falling back to the browser (%j)',
+    async apiKey => {
+      render(<LoginFlow apiKey={apiKey} onSuccess={onSuccess} onError={onError} />);
+      await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(expect.stringContaining('key')));
+      expect(onSuccess).not.toHaveBeenCalled();
+      expect(browserAuth).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
 
-    const { lastFrame } = render(
-      <LoginFlow apiKey="invalid_api_key" onSuccess={onSuccess} onError={onError} />,
+  it('accepts a session cookie returned without a response body', async () => {
+    vi.mocked(browserAuth).mockResolvedValue('browser_token');
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(null, { status: 204, headers: { 'Set-Cookie': 'demo' } }),
     );
-
-    await delay(50); // Allow async operations to complete
-
-    expect(onSuccess).not.toHaveBeenCalled();
-    expect(onError).toHaveBeenCalledWith(
-      'Invalid API Key. Please provide a valid API Key or leave it blank to use browser authentication.',
+    render(<LoginFlow onSuccess={onSuccess} onError={onError} />);
+    await vi.waitFor(() =>
+      expect(onSuccess).toHaveBeenCalledExactlyOnceWith('browser_token', 'demo'),
     );
-    expect(lastFrame()).not.toMatch(/Logging in.../u);
   });
 
-  it('should handle successful browser authentication and call onSuccess', async () => {
-    vi.mocked(browserAuth).mockResolvedValue('verifier');
-    vi.mocked(authCallbackServer).mockResolvedValue('browser_token');
-    vi.mocked(useAuthApi).mockReturnValue({
-      getLogin: vi.fn(() =>
-        Promise.resolve({
-          headers: {
-            getSetCookie: () => ['cookie_value'],
-          },
-          error: null,
-        }),
-      ),
+  it('creates a Permit session with the token from the browser', async () => {
+    vi.mocked(browserAuth).mockResolvedValue('browser_token');
+    vi.mocked(fetch).mockResolvedValue(Response.json({}, { headers: { 'Set-Cookie': 'demo' } }));
+    render(<LoginFlow onSuccess={onSuccess} onError={onError} />);
+    await vi.waitFor(() => {
+      expect(onSuccess).toHaveBeenCalledExactlyOnceWith('browser_token', 'demo');
     });
-
-    const onSuccess = vi.fn();
-    const onError = vi.fn();
-
-    const { lastFrame } = render(<LoginFlow onSuccess={onSuccess} onError={onError} />);
-
-    await delay(50); // Allow async operations to complete
-
-    expect(onSuccess).toHaveBeenCalledWith('browser_token', 'cookie_value');
     expect(onError).not.toHaveBeenCalled();
-    expect(lastFrame()).not.toMatch(/Logging in.../u);
-    expect(lastFrame()).toMatch(/Login to Permit/u);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      'https://api.permit.io/v2/auth/login',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: 'Bearer browser_token' }),
+        signal: expect.any(AbortSignal),
+      }),
+    );
   });
 
-  it('should handle browser authentication error and call onError', async () => {
-    vi.mocked(browserAuth).mockResolvedValue('verifier');
-    vi.mocked(authCallbackServer).mockRejectedValue(new Error('Callback failed'));
-
-    const onSuccess = vi.fn();
-    const onError = vi.fn();
-
-    const { lastFrame } = render(<LoginFlow onSuccess={onSuccess} onError={onError} />);
-
-    await delay(50); // Allow async operations to complete
-
+  it('displays browser errors without starting a session', async () => {
+    vi.mocked(browserAuth).mockRejectedValue(new Error('Run permit login --api-key'));
+    render(<LoginFlow onSuccess={onSuccess} onError={onError} />);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledWith('Run permit login --api-key'));
     expect(onSuccess).not.toHaveBeenCalled();
-    expect(onError).toHaveBeenCalledWith(
-      'Unexpected error during authentication. Error: Callback failed',
-    );
-    expect(lastFrame()).not.toMatch(/Logging in.../u);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('should handle login API error and call onError', async () => {
-    vi.mocked(browserAuth).mockResolvedValue('verifier');
-    vi.mocked(authCallbackServer).mockResolvedValue('browser_token');
-    vi.mocked(useAuthApi).mockReturnValue({
-      getLogin: vi.fn(() =>
-        Promise.resolve({
-          headers: null,
-          error: 'Network error',
-        }),
-      ),
-    });
-
-    const onSuccess = vi.fn();
-    const onError = vi.fn();
-
-    const { lastFrame } = render(<LoginFlow onSuccess={onSuccess} onError={onError} />);
-
-    await delay(50); // Allow async operations to complete
-
-    expect(onSuccess).not.toHaveBeenCalled();
-    expect(onError).toHaveBeenCalledWith(
-      'Login failed. Reason: Network error. Please check your network connection and try again.',
+  it.each([200, 401])('requires a successful session with a cookie (%s)', async status => {
+    vi.mocked(browserAuth).mockResolvedValue('browser_token');
+    vi.mocked(fetch).mockResolvedValue(Response.json({ message: 'sensitive details' }, { status }));
+    render(<LoginFlow onSuccess={onSuccess} onError={onError} />);
+    await vi.waitFor(() =>
+      expect(onError).toHaveBeenCalledWith(expect.stringContaining('session')),
     );
-    expect(lastFrame()).not.toMatch(/Logging in.../u);
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(onError.mock.calls[0]?.[0]).not.toContain('sensitive');
+  });
+
+  it('cancels browser login on unmount', async () => {
+    const pending = Promise.withResolvers<string>();
+    vi.mocked(browserAuth).mockReturnValue(pending.promise);
+    const { unmount } = render(<LoginFlow onSuccess={onSuccess} onError={onError} />);
+    await vi.waitFor(() => expect(browserAuth).toHaveBeenCalledOnce());
+    const signal = vi.mocked(browserAuth).mock.calls[0]?.[0];
+    unmount();
+    await vi.waitFor(() => expect(signal?.aborted).toBe(true));
+    pending.resolve('browser_token');
+    await pending.promise;
+    expect(fetch).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it('aborts an unfinished session request on unmount', async () => {
+    vi.mocked(browserAuth).mockResolvedValue('browser_token');
+    const pending = Promise.withResolvers<Response>();
+    vi.mocked(fetch).mockReturnValue(pending.promise);
+    const { unmount } = render(<LoginFlow onSuccess={onSuccess} onError={onError} />);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    const signal = vi.mocked(fetch).mock.calls[0]?.[1]?.signal;
+    unmount();
+    await vi.waitFor(() => expect(signal?.aborted).toBe(true));
+    pending.resolve(Response.json({}, { headers: { 'Set-Cookie': 'demo' } }));
+    await pending.promise;
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
   });
 });

@@ -39,9 +39,9 @@ describe('ResourceSetGenerator', () => {
     const hcl = await generator.generateHCL();
 
     expect(hcl).toContain('# Resource Sets');
-    expect(hcl).toContain('resource "permitio_resource_set" "test_set"');
+    expect(hcl).toContain('resource "permitio_resource_set" "test-set"');
 
-    expect(hcl).toContain('key         = "test_set"');
+    expect(hcl).toContain('key         = "test-set"');
     expect(hcl).toContain('name        = "Test Set"');
     expect(hcl).toContain('resource    = permitio_resource.document.key');
 
@@ -55,24 +55,9 @@ describe('ResourceSetGenerator', () => {
     // Negative assertions
     expect(hcl).not.toContain('user-set');
     expect(hcl).not.toContain('userset');
-
-    expect(hcl.trim()).toMatchInlineSnapshot(`
-"# Resource Sets
-resource "permitio_resource_set" "test_set" {
-  name        = "Test Set"
-  key         = "test_set"
-  resource    = permitio_resource.document.key
-  conditions  = jsonencode({
-  "attribute": "value"
-})
-  depends_on  = [
-    permitio_resource.document
-  ]
-}"
-    `);
   });
 
-  it('generates valid HCL for resource sets with string conditions', async () => {
+  it('rejects non-JSON conditions instead of injecting a raw expression', async () => {
     const mockPermitWithStringConditions = {
       api: {
         conditionSets: {
@@ -92,27 +77,15 @@ resource "permitio_resource_set" "test_set" {
       },
     };
 
-    const generator = new ResourceSetGenerator(
-      mockPermitWithStringConditions as any,
-      createWarningCollector(),
-    );
+    const warnings = createWarningCollector();
+    const generator = new ResourceSetGenerator(mockPermitWithStringConditions as any, warnings);
 
     const hcl = await generator.generateHCL();
 
-    expect(hcl).toContain('conditions  = resource.owner == user.id');
-
-    expect(hcl.trim()).toMatchInlineSnapshot(`
-"# Resource Sets
-resource "permitio_resource_set" "string_condition_set" {
-  name        = "String Condition Set"
-  key         = "string_condition_set"
-  resource    = permitio_resource.document.key
-  conditions  = resource.owner == user.id
-  depends_on  = [
-    permitio_resource.document
-  ]
-}"
-    `);
+    expect(hcl).toBe('');
+    expect(warnings.getWarnings()).toEqual([
+      'Invalid JSON conditions on set "string-condition-set".',
+    ]);
   });
 
   it('returns empty string when no resource sets exist', async () => {

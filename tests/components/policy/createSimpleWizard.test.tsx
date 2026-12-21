@@ -66,7 +66,23 @@ describe('CreateSimpleWizard', () => {
 
     vi.mocked(useRolesApi).mockReturnValue({
       createBulkRoles: mockCreateBulkRoles,
+      getExistingRoles: vi.fn().mockResolvedValue(new Set()),
     });
+  });
+
+  it('passes the created resource and action to the next step in permit init', async () => {
+    const onComplete = vi.fn();
+    render(
+      <CreateSimpleWizard
+        presentResources={['document']}
+        presentActions={['read']}
+        presentRoles={['viewer|document:read']}
+        onComplete={onComplete}
+      />,
+    );
+    await vi.waitFor(() => expect(onComplete).toHaveBeenCalledWith('document', 'read'));
+    expect(onComplete).toHaveBeenCalledOnce();
+    expect(process.exit).not.toHaveBeenCalled();
   });
 
   it('initially renders the ResourceInput component', () => {
@@ -198,13 +214,16 @@ describe('CreateSimpleWizard', () => {
     expect(process.exit).toHaveBeenCalledOnce();
 
     // Verify API calls were made with correct data
-    expect(mockCreateBulkResources).toHaveBeenCalledWith([
-      expect.objectContaining({
-        key: 'resource1',
-        actions: { read: { name: 'Read' } },
-      }),
-    ]);
+    expect(mockCreateBulkResources).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          key: 'resource1',
+          actions: { read: { name: 'Read' } },
+        }),
+      ],
+      'add',
+    );
 
-    expect(mockCreateBulkRoles).toHaveBeenCalledWith([{ name: 'admin', key: 'admin' }]);
+    expect(mockCreateBulkRoles).toHaveBeenCalledWith([{ name: 'admin', key: 'admin' }], new Set());
   });
 });

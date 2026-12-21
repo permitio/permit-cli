@@ -1,7 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render } from 'ink-testing-library';
-import delay from 'delay';
+import { cleanup, render } from 'ink-testing-library';
 import * as keytar from 'keytar';
 import Login from '#src/commands/login';
 import { loadRegion } from '#src/lib/auth';
@@ -69,39 +68,63 @@ vi.mock('#src/components/EnvironmentSelection.js', async () => {
 const { store } = keytar as unknown as { store: Map<string, string> };
 
 describe('Login with a retired region saved in the keychain', () => {
-  let exitSpy: ReturnType<typeof vi.spyOn>;
+  const originalExitCode = process.exitCode;
 
   beforeEach(() => {
     store.clear();
     store.set('PERMIT_REGION', 'eu');
     setRegion('us');
-    exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
+    vi.clearAllMocks();
+    process.exitCode = undefined;
   });
 
   afterEach(() => {
-    exitSpy.mockRestore();
+    cleanup();
+    process.exitCode = originalExitCode;
     setRegion('us');
   });
 
   it('Should replace the saved eu region with us after a successful login', async () => {
-    const { lastFrame } = render(<Login options={{}} />);
-    await delay(100);
+    const { frames } = render(<Login options={{}} />);
+    await vi.waitFor(() => expect(process.exitCode).toBe(0));
 
-    expect(lastFrame()).toContain('Logged in to Org');
+    expect(frames.join('')).toContain('Logged in to Org');
     expect(store.get('PERMIT_DEFAULT_ENV')).toBe(secret);
     expect(store.get('PERMIT_REGION')).toBe('us');
     await expect(loadRegion()).resolves.toBe('us');
+  });
+
+  it('stops before saving the region if the token write fails', async () => {
+    vi.mocked(keytar.setPassword).mockRejectedValueOnce(new Error(secret));
+    const loginSuccess = vi.fn();
+    const { frames } = render(<Login options={{}} loginSuccess={loginSuccess} />);
+    await vi.waitFor(() => expect(process.exitCode).toBe(1));
+    expect(frames.join('')).toContain('Failed to save the API key');
+    expect(frames.join('')).not.toContain(secret);
+    expect(frames.join('')).not.toContain('Logged in to');
+    expect(keytar.setPassword).toHaveBeenCalledOnce();
+    expect(store.get('PERMIT_REGION')).toBe('eu');
+    expect(loginSuccess).not.toHaveBeenCalled();
+  });
+
+  it('resumes the embedding command after saving both credentials without exiting', async () => {
+    const loginSuccess = vi.fn();
+    render(<Login options={{}} loginSuccess={loginSuccess} />);
+    await vi.waitFor(() => expect(loginSuccess).toHaveBeenCalledOnce());
+    expect(process.exitCode).toBeUndefined();
+    expect(store.get('PERMIT_DEFAULT_ENV')).toBe(secret);
+    expect(store.get('PERMIT_REGION')).toBe('us');
   });
 
   it('Should fail the login when the region cannot be saved', async () => {
     vi.mocked(keytar.setPassword).mockImplementationOnce(async () => {});
     vi.mocked(keytar.setPassword).mockRejectedValueOnce(new Error('keychain locked'));
 
-    const { lastFrame } = render(<Login options={{}} />);
-    await delay(200);
+    const { frames } = render(<Login options={{}} />);
+    await vi.waitFor(() => expect(process.exitCode).toBe(1));
 
-    expect(lastFrame()).toContain('Failed to save the region: keychain locked');
-    expect(lastFrame()).not.toContain('Logged in to');
-    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(frames.join('')).toContain('Failed to save the region: keychain locked');
+    expect(frames.join('')).not.toContain('Logged in to');
+    expect(store.get('PERMIT_REGION')).toBe('eu');
   });
 });

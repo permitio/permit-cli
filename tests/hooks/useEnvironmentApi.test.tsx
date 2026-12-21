@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { render } from 'ink-testing-library';
 import { Text } from 'ink';
-import { getMockFetchResponse } from '#tests/utils.js';
 
 globalThis.fetch = vi.fn();
 
@@ -17,9 +16,8 @@ describe('useEnvironmentApi', () => {
       const { getEnvironments } = useEnvironmentApi();
       const projectId = 'project-id';
 
-      (fetch as any).mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        json: async () => [
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json([
           {
             key: 'env-key-1',
             id: 'env-id-1',
@@ -30,8 +28,8 @@ describe('useEnvironmentApi', () => {
             email_configuration: 'email-config',
             name: 'Env 1',
           },
-        ],
-      });
+        ]),
+      );
 
       const fetchEnvironments = async () => {
         const { data: environments } = await getEnvironments(projectId);
@@ -54,9 +52,8 @@ describe('useEnvironmentApi', () => {
       const projectId = 'project-id';
       const environmentId = 'env-id-1';
 
-      (fetch as any).mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        json: async () => ({
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({
           key: 'env-key-1',
           id: 'env-id-1',
           organization_id: 'org-id',
@@ -66,7 +63,7 @@ describe('useEnvironmentApi', () => {
           email_configuration: 'email-config',
           name: 'Env 1',
         }),
-      });
+      );
 
       const fetchEnvironment = async () => {
         const { data: environment } = await getEnvironment(projectId, environmentId);
@@ -89,10 +86,9 @@ describe('useEnvironmentApi', () => {
       const { getEnvironments } = useEnvironmentApi();
       const projectId = 'project-id';
 
-      (fetch as any).mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        json: async () => ({ data: [] }),
-      });
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({ detail: 'Service unavailable' }, { status: 503 }),
+      );
 
       const fetchEnvironments = async () => {
         const { data: environments } = await getEnvironments(projectId);
@@ -117,10 +113,7 @@ describe('useEnvironmentApi', () => {
       const environmentId = 'env-id-1';
       const body = { someKey: 'someValue' };
 
-      (fetch as any).mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        json: async () => ({ success: true }),
-      });
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ success: true }));
 
       const copyEnv = async () => {
         const { data: result } = await copyEnvironment(projectId, environmentId, body);
@@ -145,10 +138,9 @@ describe('useEnvironmentApi', () => {
       const environmentId = 'env-id-1';
       const body = { someKey: 'someValue' };
 
-      (fetch as any).mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        json: async () => {},
-      });
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({ detail: 'Request failed' }, { status: 409 }),
+      );
 
       const copyEnv = async () => {
         const { data: result } = await copyEnvironment(projectId, environmentId, body);

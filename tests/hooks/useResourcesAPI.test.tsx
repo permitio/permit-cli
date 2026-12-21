@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { render } from 'ink-testing-library';
 import { Text } from 'ink';
-import { getMockFetchResponse } from '#tests/utils.js';
 import { useResourcesApi } from '#src/hooks/useResourcesApi.js';
 
 globalThis.fetch = vi.fn();
@@ -13,13 +12,12 @@ describe('useResourcesApi', () => {
   });
 
   it('should get resources', async () => {
-    (fetch as any).mockResolvedValueOnce({
-      ...getMockFetchResponse(),
-      json: async () => [
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json([
         { id: 'res-1', name: 'Database' },
         { id: 'res-2', name: 'Cache' },
-      ],
-    });
+      ]),
+    );
 
     const TestComponent = () => {
       const { getResources } = useResourcesApi();

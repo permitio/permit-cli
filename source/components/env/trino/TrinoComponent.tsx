@@ -2,34 +2,26 @@ import React, { useEffect, useState } from 'react';
 import { Text } from 'ink';
 import type { PermitResource, TrinoOptions } from '#src/components/env/trino/types.js';
 import { useTrinoProcessor } from '#src/hooks/trino/useTrinoProcessor.js';
-import { mapTrinoSchemaToPermitResources } from '#src/utils/trinoUtils.js';
 
 export default function TrinoComponent(props: TrinoOptions): React.ReactElement {
   const { processTrinoSchema, status, errorMessage } = useTrinoProcessor();
   const [createdResources, setCreatedResources] = useState<PermitResource[]>([]);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   useEffect(() => {
-    (async () => {
-      const client = await import('#src/utils/trinoUtils.js');
-      const { connectToTrino, fetchTrinoSchema } = client;
-      const trinoClient = connectToTrino(props);
-      const trinoSchema = await fetchTrinoSchema(trinoClient, {
-        catalog: props.catalog,
-        schema: props.schema,
+    processTrinoSchema(props)
+      .then(setCreatedResources)
+      .catch((error: unknown) => {
+        process.exitCode = 1;
+        setSyncError(error instanceof Error ? error.message : 'Failed to sync Trino schema');
       });
-      const permitResources = mapTrinoSchemaToPermitResources(trinoSchema, {
-        createColumnResources: props.createColumnResources,
-      });
-      setCreatedResources(permitResources);
-      await processTrinoSchema(props);
-    })();
   }, []);
 
+  if (syncError !== null || status === 'error') {
+    return <Text color="red">Error: {syncError ?? errorMessage}</Text>;
+  }
   if (status === 'processing') {
     return <Text>Processing Trino schema and syncing with Permit...</Text>;
-  }
-  if (status === 'error') {
-    return <Text color="red">Error: {errorMessage}</Text>;
   }
   if (status === 'done') {
     // Group resources by type
@@ -39,7 +31,7 @@ export default function TrinoComponent(props: TrinoOptions): React.ReactElement 
       if (resource.key === 'trino_sys') {
         type = 'System';
       } else {
-        const match = resource.key.match(/^trino-(?<type>[a-z_]+)/u);
+        const match = resource.key.match(/^trino_(?<type>materialized_view|[a-z]+)_/u);
         type =
           match?.groups?.['type']
             ?.replaceAll('_', ' ')

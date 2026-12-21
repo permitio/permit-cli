@@ -37,6 +37,8 @@ export const options = object({
       }),
     ),
   page: number()
+    .int()
+    .positive()
     .optional()
     .default(1)
     .describe(
@@ -46,11 +48,14 @@ export const options = object({
       }),
     ),
   perPage: number()
+    .int()
+    .positive()
+    .max(100)
     .optional()
     .default(50)
     .describe(
       option({
-        description: 'Number of items per page',
+        description: 'Number of items per page (1-100)',
         alias: 'l',
       }),
     ),
@@ -75,8 +80,17 @@ export const options = object({
     .default(false)
     .describe(
       option({
-        description: 'Fetch all pages of users',
+        description: 'Fetch all pages of users starting at page 1',
         alias: 'a',
+      }),
+    ),
+  includeResourceInstanceRoles: boolean()
+    .optional()
+    .default(false)
+    .describe(
+      option({
+        description: 'Include resource instance roles in the response',
+        alias: 'i',
       }),
     ),
 });
@@ -88,7 +102,7 @@ interface Props {
 export default function List({ options: args }: Props) {
   return (
     <AuthProvider scope={'environment'} permit_key={args.apiKey}>
-      <PermitUsersListComponent options={{ ...args }} />
+      <PermitUsersListComponent options={args} />
     </AuthProvider>
   );
 }

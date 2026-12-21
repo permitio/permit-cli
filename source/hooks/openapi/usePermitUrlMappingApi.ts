@@ -1,194 +1,86 @@
-import { useCallback, useMemo } from 'react';
-import { useAuth } from '#src/components/AuthProvider.js';
-import { isDuplicateError } from '#src/utils/openapiUtils.js';
-import type { ApiResponse } from '#src/utils/openapiUtils.js';
+import { useCallback } from 'react';
 import useClient from '#src/hooks/useClient.js';
 import type { components } from '#src/lib/api/v1.js';
 
-type ProxyConfigCreate = components['schemas']['ProxyConfigCreate'];
-type ProxyConfigRead = components['schemas']['ProxyConfigRead'];
-type MappingRule = components['schemas']['MappingRule'];
+type Mapping = components['schemas']['MappingRule'];
+type Update = components['schemas']['ProxyConfigUpdate'];
+const proxyName = 'OpenAPI Generated Mappings';
+const configs = '/v2/facts/{proj_id}/{env_id}/proxy_configs';
+const params = { proxy_config_id: 'openapi' };
+const item = `${configs}/{proxy_config_id}` as const;
 
-// Helper type guard to check if an object has a specific property
-function hasProperty<K extends string>(obj: unknown, key: K): obj is Record<K, unknown> {
-  return typeof obj === 'object' && obj !== null && key in obj;
-}
-
-interface ErrorWithResponse {
-  response?: { status?: number };
-  status?: number;
-  error?: unknown;
-  message?: unknown;
-}
-function isErrorWithResponse(err: unknown): err is ErrorWithResponse {
-  return typeof err === 'object' && err !== null;
-}
-
-interface ErrorWithErrorDetails {
-  error?: { detail?: unknown; message?: unknown } | string;
-  message?: unknown;
-}
-function isErrorWithErrorDetails(err: unknown): err is ErrorWithErrorDetails {
-  return typeof err === 'object' && err !== null;
+function mappingOrigin({ url, url_type }: Mapping): string {
+  if (url_type === 'regex' || /[\\\r\n\t]/u.test(url) || url.startsWith('//')) {
+    throw new Error('Cannot verify the proxy destination. Check the URL mappings in Permit.');
+  }
+  if (url.startsWith('/')) return '';
+  const destination = URL.parse(url);
+  if (
+    !destination ||
+    !['https:', 'http:'].includes(destination.protocol) ||
+    destination.username ||
+    destination.password
+  ) {
+    throw new Error('Use an HTTP(S) origin without credentials or a root-relative path.');
+  }
+  return destination.origin;
 }
 
-/**
- * Hook for URL mapping (Proxy Config) API operations using useClient
- */
+/** Replace generated rules without deleting a working proxy or resetting its credentials. */
 export const usePermitUrlMappingApi = () => {
-  useAuth();
   const { authenticatedApiClient } = useClient();
 
-  /**
-   * Generic error handler using unknown
-   */
-  const handleError = <T>(_operation: string, error: unknown): ApiResponse<T> => {
-    let status: number | undefined;
-    let message = 'An unknown error occurred';
-    let errorDetails: unknown = error;
-
-    if (isErrorWithResponse(error)) {
-      status = error.response?.status ?? error.status;
-      errorDetails = error.error ?? error.message ?? error;
-    }
-
-    if (typeof errorDetails === 'string') {
-      message = errorDetails;
-      // Attempt to parse if it looks like JSON string
-      if (message.startsWith('{') && message.endsWith('}')) {
-        try {
-          const parsed = JSON.parse(message);
-          message = parsed.detail || parsed.message || message;
-        } catch {
-          /* Ignore parsing error */
+  const applyUrlMappings = useCallback(
+    async (rules: Mapping[]) => {
+      const client = authenticatedApiClient();
+      const origins = rules.map(rule => mappingOrigin(rule));
+      const current = await client.GET(item, params);
+      if (current.response.status === 404) {
+        const { error, response } = await client.POST(configs, undefined, {
+          key: params.proxy_config_id,
+          name: proxyName,
+          mapping_rules: rules,
+          auth_mechanism: 'Headers',
+          secret: {},
+        });
+        if (error || !response.ok) {
+          throw new Error(`Failed to create OpenAPI mappings: ${error || response.status}`);
         }
+        return;
       }
-    } else if (isErrorWithErrorDetails(errorDetails)) {
-      if (typeof errorDetails.error === 'string') {
-        message = errorDetails.error;
-      } else if (
-        hasProperty(errorDetails.error, 'detail') &&
-        typeof errorDetails.error.detail === 'string'
+      const { data } = current;
+      if (
+        current.error ||
+        !current.response.ok ||
+        data?.key !== params.proxy_config_id ||
+        !Array.isArray(data.mapping_rules)
       ) {
-        message = errorDetails.error.detail;
-      } else if (
-        hasProperty(errorDetails.error, 'message') &&
-        typeof errorDetails.error.message === 'string'
-      ) {
-        message = errorDetails.error.message;
-      } else if (typeof errorDetails.message === 'string') {
-        message = errorDetails.message;
-      } else {
-        message = JSON.stringify(errorDetails); // Fallback stringify
+        throw new Error(`Failed to read OpenAPI mappings (HTTP ${current.response.status}).`);
       }
-    } else if (error instanceof Error) {
-      message = error.message; // Standard Error object message
-    } else {
-      try {
-        message = JSON.stringify(error);
-      } catch {
-        /* Fallback */
+      if (data.name !== proxyName) {
+        throw new Error('The openapi key belongs to a different proxy. Check its configuration.');
       }
-    }
-
-    // Check for duplicate error conditions
-    if (isDuplicateError(error) || status === 409) {
-      return {
-        success: false,
-        error: `Duplicate detected: ${message}`,
-        status: 409,
-      };
-    }
-
-    return { success: false, error: message, status };
-  };
-
-  /**
-   * Delete existing URL mappings (Proxy Config) by key
-   */
-  const deleteUrlMappings = useCallback(
-    async (proxyConfigKey: string): Promise<ApiResponse<null>> => {
-      const path = '/v2/facts/{proj_id}/{env_id}/proxy_configs/{proxy_config_id}';
-      const pathParams = { proxy_config_id: proxyConfigKey };
-      try {
-        const { error, response } = await authenticatedApiClient().DELETE(
-          path,
-          pathParams,
-          undefined,
-          undefined,
+      const allowedOrigins = new Set(data.mapping_rules.map(rule => mappingOrigin(rule)));
+      if (origins.some(origin => !allowedOrigins.has(origin))) {
+        throw new Error(
+          'New proxy origin. Review the destination and credentials in Permit first.',
         );
-        if (response?.status === 204) {
-          return { success: true, data: null, error: null, status: 204 };
-        }
-        // Pass the raw error object (which might be null) to handleError
-        if (error !== null) {
-          return handleError(`deleteUrlMappings (${proxyConfigKey})`, {
-            error,
-            response,
-          });
-        }
-        // If error is null but status isn't 204, treat as unexpected success
-        return {
-          success: true,
-          data: null,
-          error: null,
-          status: response.status,
-        };
-      } catch (error) {
-        // Handle specific fetch/network errors if needed
-        if (error instanceof Error && error.message.includes('Unexpected end of JSON input')) {
-          // Assume 204 if JSON parsing fails on DELETE
-          return { success: true, data: null, error: null, status: 204 };
-        }
-        return handleError(`deleteUrlMappings (${proxyConfigKey})`, error); // Handle other exceptions
+      }
+      // PATCH merges by method and URL. Remove obsolete rules in the same request.
+      const identity = (rule: Mapping) => `${rule.http_method} ${rule.url}`;
+      const next = new Set(rules.map(rule => identity(rule)));
+      const stale = data.mapping_rules
+        .filter(rule => !next.has(identity(rule)))
+        .map(rule => ({ ...rule, should_delete: true }));
+      // Omit auth_mechanism. Including its generated default would also require a new secret.
+      const update = { mapping_rules: [...stale, ...rules] } as Update;
+      const { error, response } = await client.PATCH(item, params, update);
+      if (error || !response.ok) {
+        throw new Error(`Failed to update OpenAPI mappings: ${error || response.status}`);
       }
     },
     [authenticatedApiClient],
   );
 
-  /**
-   * Creates URL mappings (Proxy Config) for the Permit proxy
-   */
-  const createUrlMappings = useCallback(
-    async (
-      mappings: MappingRule[],
-      authMechanism: string,
-      secret: string | Record<string, string>,
-    ): Promise<ApiResponse<ProxyConfigRead>> => {
-      const path = '/v2/facts/{proj_id}/{env_id}/proxy_configs';
-
-      const body: ProxyConfigCreate = {
-        key: 'openapi',
-        name: 'OpenAPI Generated Mappings',
-        mapping_rules: mappings,
-        auth_mechanism: authMechanism as ProxyConfigCreate['auth_mechanism'],
-        secret: secret as ProxyConfigCreate['secret'],
-      };
-
-      try {
-        const { data, error, response } = await authenticatedApiClient().POST(
-          path,
-          undefined,
-          body,
-        );
-        const status = response?.status;
-        // Pass the raw error object (which might be null) to handleError
-        if (error !== null) {
-          return handleError(`createUrlMappings`, { error, response });
-        }
-        return { success: true, data, error: null, status };
-      } catch (error) {
-        return handleError(`createUrlMappings`, error); // Handle exceptions
-      }
-    },
-    [authenticatedApiClient],
-  );
-
-  return useMemo(
-    () => ({
-      deleteUrlMappings,
-      createUrlMappings,
-    }),
-    [deleteUrlMappings, createUrlMappings],
-  );
+  return { applyUrlMappings };
 };

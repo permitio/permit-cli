@@ -28,7 +28,6 @@ id_ed25519*
 .terraformrc
 terraform.rc
 *.tf
-!source/templates/*.tf
 *.tfstate*
 *.tfvars
 *.tfvars.json

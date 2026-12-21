@@ -1,323 +1,84 @@
-import { useRolesApi } from '#src/hooks/useRolesApi.js';
-import type { RoleRead } from '#src/hooks/useRolesApi.js';
+import { randomUUID } from 'node:crypto';
+import { useEffect, useState } from 'react';
 import { useTenantApi } from '#src/hooks/useTenantApi.js';
-import type { CreateTenantBody, CreateUserBody } from '#src/hooks/useTenantApi.js';
-import { useResourcesApi } from '#src/hooks/useResourcesApi.js';
-import type { ResourceRead } from '#src/hooks/useResourcesApi.js';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import randomName from '@scaleway/random-name';
-import type { GeneratePolicySnapshotProps } from '#src/components/test/GeneratePolicySnapshot.js';
 import { useUserApi } from '#src/hooks/useUserApi.js';
+import { useAuth } from '#src/components/AuthProvider.js';
+import { createExportClient } from '#src/lib/env/export/client.js';
+import { buildSnapshot } from '#src/lib/test/policySnapshot.js';
 import { saveFile } from '#src/utils/fileSaver.js';
 
-interface RBACResource {
-  type: string;
-  tenant: string;
+type Snapshot = Awaited<ReturnType<typeof buildSnapshot>>;
+interface Options {
+  dryRun: boolean;
+  models: string[];
+  path?: string | undefined;
+  isTestTenant?: boolean;
 }
 
-interface RBACConfig {
-  user: string;
-  action: string;
-  resource: RBACResource;
-  result: boolean;
-}
-
-interface ABACUser {
-  key: string;
-  attributes: Record<string, string>;
-}
-
-interface ABACResource {
-  key: string;
-  attributes: Record<string, string>;
-}
-
-interface ABACConfig {
-  user: ABACUser;
-  action: string;
-  resource: ABACResource;
-  result: boolean;
-}
-
-interface ReBACConfig {
-  user: string;
-  action: string;
-  resource: string;
-  result: boolean;
-}
-
-type AccessControlConfig = RBACConfig | ABACConfig | ReBACConfig;
-
-interface DryUser {
-  key: string;
-  email: string;
-  firstName: string;
-  lastName: string;
-  roles: string[];
-}
-
-export const useGeneratePolicySnapshot = ({
-  dryRun,
-  models,
-  path,
-  isTestTenant = true,
-}: GeneratePolicySnapshotProps) => {
-  const { getRoles } = useRolesApi();
+export function useGeneratePolicySnapshot({ dryRun, models, path, isTestTenant = true }: Options) {
+  const { authToken, scope } = useAuth();
   const { createTenant } = useTenantApi();
-  const { getResources } = useResourcesApi();
   const { createUser } = useUserApi();
-
-  const [roles, setRoles] = useState<RoleRead[]>([]);
-  const [error, setError] = useState<null | string>(null);
-  const [state, setState] = useState<
-    'roles' | 'rbac-tenant' | 'rbac-users' | 'rbac-generate' | 'resources' | 'done'
-  >('roles');
-  const [tenantId, setTenantId] = useState<string | undefined>();
-  const [modelsGenerated, setModelsGenerated] = useState<number>(0);
-  const [finalConfig, setFinalConfig] = useState<AccessControlConfig[]>([]);
-  const resourcesRef = useRef<ResourceRead[]>([]);
-  const [dryUsers, setDryUsers] = useState<DryUser[]>([]);
-  const generatedUsersRBACRef = useRef<string[]>([]);
-  const userRoleMappingRBACRef = useRef<Record<string, RoleRead[]>>({});
-  const [createdUsers, setCreatedUsers] = useState<DryUser[]>([]);
-  const buildUserInfoFromUsername = useCallback((user: string) => {
-    const [firstName = '', lastName = ''] = user.split(' ');
-    return {
-      key: firstName + lastName,
-      email: `${firstName + lastName}@gmail.com`,
-      firstName,
-      lastName,
-    };
-  }, []);
-
-  const createDryUsers = useCallback(
-    (usernames: string[], userRoleMappings: Record<string, RoleRead[]>) => {
-      const result: DryUser[] = [];
-      for (const user of usernames) {
-        const { key, email, firstName, lastName } = buildUserInfoFromUsername(user);
-        const dryUser: DryUser = {
-          key,
-          firstName,
-          lastName,
-          email,
-          roles: userRoleMappings[user]?.map(role => role.key) ?? [],
-        };
-        result.push(dryUser);
-      }
-      setDryUsers(result);
-
-      setState('rbac-generate');
-    },
-    [buildUserInfoFromUsername],
-  );
-  const createUserAndAttachRoles = useCallback(
-    async (usernames: string[], userRoleMappings: Record<string, RoleRead[]>) => {
-      if (usernames.length === 0) {
-        setState('rbac-generate');
-        return;
-      }
-
-      try {
-        for (const user of usernames) {
-          const { key, email, firstName, lastName } = buildUserInfoFromUsername(user);
-
-          const userRoles = userRoleMappings[user] || [];
-
-          const body: CreateUserBody = {
-            key,
-            first_name: firstName,
-            last_name: lastName,
-            email,
+  const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [error, setError] = useState<string>();
+  const [selection] = useState(() => [...new Set(models)]);
+  useEffect(() => {
+    let active = true;
+    async function generate() {
+      const { api } = createExportClient(authToken, scope);
+      const tenantId = isTestTenant ? `test-tenant-${randomUUID()}` : 'default';
+      const plan = await buildSnapshot(api, selection, tenantId);
+      if (!active) return;
+      if (!dryRun) {
+        if (isTestTenant) {
+          const result = await createTenant({
+            key: tenantId,
+            name: tenantId,
             attributes: {},
-            role_assignments: userRoles.map(role => ({
-              role: role.key,
-              tenant: tenantId || 'default',
-            })),
-          };
-
-          const result = await createUser(body);
-
-          if (result.error) {
-            setError(result.error);
-            return;
-          }
-          setCreatedUsers(prev => [
-            ...prev,
-            {
-              key: body.key,
-              email: body.email ?? '',
-              firstName: body.first_name ?? ' ',
-              lastName: body.last_name ?? ' ',
-              roles: body.role_assignments?.map(role => role.role) ?? [],
-            },
-          ]);
-        }
-        setState('rbac-generate');
-      } catch (error_) {
-        setError(error_ instanceof Error ? error_.message : String(error_));
-      }
-    },
-    [buildUserInfoFromUsername, createUser, tenantId],
-  );
-
-  const fetchRoles = useCallback(async () => {
-    const { data, error: requestError } = await getRoles();
-    if (requestError || data === undefined) {
-      setError(requestError);
-      return;
-    }
-    const fetchedRoles = Array.isArray(data) ? data : data.data;
-    if (fetchedRoles.length === 0) {
-      setError('Environment has no Roles present');
-      return;
-    }
-    setRoles(fetchedRoles);
-    setState('rbac-tenant');
-  }, [getRoles]);
-
-  const fetchResources = useCallback(async () => {
-    const { data, error: requestError } = await getResources();
-    if (requestError) {
-      setError(requestError);
-      return;
-    }
-    resourcesRef.current = data as ResourceRead[];
-    setState('rbac-users');
-  }, [getResources]);
-
-  const createNewTenant = useCallback(async () => {
-    if (!isTestTenant) {
-      setTenantId('default');
-      setState('resources');
-      return;
-    }
-    const name = `test-tenant-${randomName('', '')}`;
-
-    setTenantId(name);
-    const body: CreateTenantBody = {
-      key: name,
-      name,
-      description: 'This is a tenant created by permit-cli for creating test users',
-      attributes: {},
-    };
-    const { error: requestError } = await createTenant(body);
-    if (requestError) {
-      setError(requestError);
-      return;
-    }
-    setState('resources');
-  }, [createTenant, isTestTenant]);
-
-  const generateRBACConfig = useCallback(() => {
-    const config: RBACConfig[] = generatedUsersRBACRef.current.flatMap(user =>
-      resourcesRef.current.flatMap(resource =>
-        Object.entries(resource.actions).flatMap(([, action]) => {
-          let result = false;
-          userRoleMappingRBACRef.current[user]?.forEach(role => {
-            result ||= role.permissions?.includes(`${resource.key}:${action.key}`) ?? false;
+            description: 'Test tenant created by Permit CLI',
           });
-          const { key } = buildUserInfoFromUsername(user);
-          return {
-            user: key,
-            action: action.key ?? '',
-            resource: { type: resource.key, tenant: tenantId ?? '' },
-            result,
-          };
-        }),
-      ),
-    );
-
-    setFinalConfig(prev => [...prev, ...config]);
-    setModelsGenerated(prev => prev + 1);
-  }, [buildUserInfoFromUsername, tenantId]);
-
-  const saveConfigToPath = useCallback(async () => {
-    // Write config as pretty JSON
-    const json = JSON.stringify(
-      dryRun ? { users: dryUsers, config: finalConfig } : { config: finalConfig },
-      null,
-      2,
-    );
-    const { error: requestError } = await saveFile(path ?? '', json);
-    if (requestError) {
-      setError(requestError);
-      return;
+          if (!result.response.ok) {
+            throw new Error(
+              `Could not create tenant ${tenantId} (HTTP ${result.response.status}).`,
+            );
+          }
+        }
+        for (const user of plan.users) {
+          if (!active) return;
+          const result = await createUser({
+            key: user.key,
+            email: user.email,
+            first_name: user.firstName,
+            last_name: user.lastName,
+            attributes: {},
+            role_assignments: user.roles.map(role => ({ role, tenant: tenantId })),
+          });
+          if (!result.response.ok) {
+            throw new Error(
+              `Could not create user ${user.key} in ${tenantId} (HTTP ${result.response.status}).`,
+            );
+          }
+        }
+      }
+      if (path && active) {
+        const data = dryRun ? { users: plan.users, config: plan.config } : { config: plan.config };
+        const saved = await saveFile(path, JSON.stringify(data, null, 2));
+        if (saved.error) throw new Error(`Could not save ${path}: ${saved.error}`);
+      }
+      if (active) setSnapshot(plan);
     }
-    setState('done');
-  }, [dryRun, dryUsers, finalConfig, path]);
-
-  const generateUsersAndRoleMapping = useCallback(() => {
-    const generatedUsers: string[] = [];
-    const userRoleMappingRBAC: Record<string, RoleRead[]> = {};
-    const userNoAccess = randomName('', ' ');
-    generatedUsers.push(userNoAccess);
-    userRoleMappingRBAC[userNoAccess] = [];
-    roles.forEach(role => {
-      const userAllAccess = randomName('', ' ');
-      generatedUsers.push(userAllAccess);
-      userRoleMappingRBAC[userAllAccess] = [role];
+    void generate().catch((error_: unknown) => {
+      if (active) setError(error_ instanceof Error ? error_.message : String(error_));
     });
-    generatedUsersRBACRef.current = [...generatedUsersRBACRef.current, ...generatedUsers];
-    userRoleMappingRBACRef.current = userRoleMappingRBAC;
-    return { generatedUsers, userRoleMappingRBAC };
-  }, [roles]);
-
-  // Check if we have generated all config.
-  useEffect(() => {
-    if (modelsGenerated === models.length) {
-      if (path) {
-        saveConfigToPath();
-      } else {
-        setTimeout(() => {
-          setState('done');
-        }, 1000);
-      }
-    }
-  }, [models, modelsGenerated, path, saveConfigToPath]);
-
-  // Step 1 : Get all roles and resources
-
-  useEffect(() => {
-    if (!models.includes('RBAC')) return;
-
-    if (roles.length === 0 && state === 'roles') {
-      fetchRoles();
-    } else if (tenantId === undefined && state === 'rbac-tenant') {
-      createNewTenant();
-    } else if (resourcesRef.current.length === 0 && state === 'resources') {
-      fetchResources();
-    } else if (generatedUsersRBACRef.current.length === 0 && state === 'rbac-users') {
-      const { generatedUsers, userRoleMappingRBAC } = generateUsersAndRoleMapping();
-      if (dryRun) {
-        createDryUsers(generatedUsers, userRoleMappingRBAC);
-      } else {
-        createUserAndAttachRoles(generatedUsers, userRoleMappingRBAC);
-      }
-    } else if (state === 'rbac-generate') {
-      generateRBACConfig();
-    }
-  }, [
-    createNewTenant,
-    createDryUsers,
-    createUserAndAttachRoles,
-    dryRun,
-    fetchResources,
-    fetchRoles,
-    generateRBACConfig,
-    generateUsersAndRoleMapping,
-    models,
-    roles.length,
-    state,
-    tenantId,
-  ]);
-
+    return () => {
+      active = false;
+    };
+  }, [authToken, scope, createTenant, createUser, dryRun, isTestTenant, path, selection]);
   return {
-    state,
+    state: snapshot ? 'done' : 'loading',
     error,
-    roles,
-    tenantId,
-    finalConfig,
-    dryUsers,
-    createdUsers,
+    createdUsers: snapshot?.users ?? [],
+    tenantId: snapshot?.tenantId,
+    finalConfig: snapshot?.config ?? [],
   };
-};
+}

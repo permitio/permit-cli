@@ -12,7 +12,7 @@ export const apiCall = async <T = any>(
   token: string,
   cookie?: string | null | undefined,
   method = 'GET',
-  body?: string,
+  request: { body?: string; signal?: AbortSignal | undefined } = {},
 ): Promise<ApiResponse<T>> => {
   const defaultResponse: ApiResponse<T> = {
     headers: new Headers(),
@@ -32,17 +32,17 @@ export const apiCall = async <T = any>(
     },
   };
 
-  if (body) {
-    options.body = body;
-  }
+  if (request.body) options.body = request.body;
+  if (request.signal) options.signal = request.signal;
 
   try {
     const res = await fetch(`${getPermitApiUrl()}/${endpoint}`, options);
 
     if (res.ok) {
-      const response = await res.json();
+      if (res.status !== 204 && res.status !== 205) {
+        defaultResponse.response = (await res.json()) as T;
+      }
       defaultResponse.headers = res.headers;
-      defaultResponse.response = response as T;
       defaultResponse.status = res.status;
     } else {
       const errorText = await res.json();

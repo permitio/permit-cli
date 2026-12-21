@@ -1,43 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { UserSetGenerator } from '#src/lib/env/export/generators/UserSetGenerator';
-import type { WarningCollector } from '#src/lib/env/export/types';
-import Handlebars from 'handlebars';
-
-// Mock fs module
-vi.mock('fs', () => ({
-  readFileSync: vi.fn().mockReturnValue(`
-    {{#each sets}}
-    resource "permitio_user_set" "{{key}}" {
-      key = "{{key}}"
-      name = "{{name}}"
-      {{#if description}}
-      description = "{{description}}"
-      {{/if}}
-      {{#if resource}}
-      resource = "{{resource}}"
-      {{/if}}
-      conditions = {{formatConditions conditions}}
-      {{#if depends_on.length}}
-      depends_on = [
-        {{#each depends_on}}
-        {{this}},
-        {{/each}}
-      ]
-      {{/if}}
-    }
-    {{/each}}
-  `),
-}));
-
-// Mock path and url
-vi.mock('path', () => ({
-  join: vi.fn().mockReturnValue('/mocked/path'),
-  dirname: vi.fn().mockReturnValue('/mocked/dir'),
-}));
-
-vi.mock('url', () => ({
-  fileURLToPath: vi.fn().mockReturnValue('/mocked/file'),
-}));
+import { UserSetGenerator } from '#src/lib/env/export/generators/UserSetGenerator.js';
+import type { WarningCollector } from '#src/lib/env/export/types.js';
 
 describe('UserSetGenerator', () => {
   let warningCollector: WarningCollector;
@@ -52,9 +15,6 @@ describe('UserSetGenerator', () => {
       api: {
         conditionSets: {
           list: vi.fn(),
-        },
-        resources: {
-          get: vi.fn(),
         },
       },
     };
@@ -93,9 +53,6 @@ describe('UserSetGenerator', () => {
     ];
 
     mockPermit.api.conditionSets.list.mockResolvedValue(mockConditionSets);
-    mockPermit.api.resources.get.mockResolvedValue({
-      attributes: {},
-    });
 
     const generator = new UserSetGenerator(mockPermit, warningCollector);
     const result = await generator.generateHCL();
@@ -137,7 +94,6 @@ describe('UserSetGenerator', () => {
     ];
 
     mockPermit.api.conditionSets.list.mockResolvedValue(mockConditionSets);
-    mockPermit.api.resources.get.mockResolvedValue({ attributes: {} });
 
     const generator = new UserSetGenerator(mockPermit, warningCollector);
     await generator.generateHCL();
@@ -167,15 +123,6 @@ describe('UserSetGenerator', () => {
     ];
 
     mockPermit.api.conditionSets.list.mockResolvedValue(mockConditionSets);
-    mockPermit.api.resources.get.mockResolvedValue({
-      attributes: {
-        department: { type: 'string', description: 'User department' },
-        clearance_level: {
-          type: 'number',
-          description: 'User clearance level',
-        },
-      },
-    });
 
     const generator = new UserSetGenerator(mockPermit, warningCollector);
     const result = await generator.generateHCL();
@@ -184,48 +131,6 @@ describe('UserSetGenerator', () => {
     expect(result).toContain('allOf');
     expect(result).toContain('subject.department');
     expect(result).toContain('subject.clearance_level');
-  });
-
-  it('properly formats different condition types using formatConditions helper', async () => {
-    // This test covers the formatConditions helper for various input types
-
-    // Create a reference to the formatConditions helper
-    const { formatConditions } = (Handlebars as any).helpers;
-
-    // Test with string
-    expect(formatConditions('test')).toBe('"test"');
-
-    // Test with number
-    expect(formatConditions(123)).toBe('123');
-
-    // Test with boolean
-    expect(formatConditions(true)).toBe('true');
-
-    // Test with null
-    expect(formatConditions(null)).toBe('null');
-
-    // Test with array
-    expect(formatConditions([1, 2, 3])).toContain('[');
-    expect(formatConditions([1, 2, 3])).toContain('1');
-    expect(formatConditions([1, 2, 3])).toContain('2');
-    expect(formatConditions([1, 2, 3])).toContain('3');
-    expect(formatConditions([1, 2, 3])).toContain(']');
-
-    // Test with object
-    const testObj = { key1: 'value1', key2: 123 };
-    const formattedObj = formatConditions(testObj);
-    expect(formattedObj).toContain('{');
-    expect(formattedObj).toContain('key1');
-    expect(formattedObj).toContain('"value1"');
-    expect(formattedObj).toContain('key2');
-    expect(formattedObj).toContain('123');
-    expect(formattedObj).toContain('}');
-
-    // Test with special operators
-    const specialOpObj = { array_intersect: 'val1,val2,val3' };
-    const formattedSpecialObj = formatConditions(specialOpObj);
-    expect(formattedSpecialObj).toContain('array_intersect');
-    expect(formattedSpecialObj).toContain('val1,val2,val3');
   });
 
   it('correctly sets and uses shared user attributes', async () => {
@@ -243,20 +148,9 @@ describe('UserSetGenerator', () => {
 
     mockPermit.api.conditionSets.list.mockResolvedValue(mockConditionSets);
 
-    // Don't mock resources.get so setUserAttributes is used instead
-    mockPermit.api.resources.get.mockRejectedValue(new Error('Should use shared attributes'));
-
     const generator = new UserSetGenerator(mockPermit, warningCollector);
 
-    // Set shared attributes
-    generator.setUserAttributes([
-      {
-        key: 'clearance_level',
-        resourceKey: 'user_clearance_level',
-        type: 'number',
-        description: 'Security clearance level',
-      },
-    ]);
+    generator.setUserAttributes(new Set(['clearance_level']));
 
     const result = await generator.generateHCL();
 
@@ -286,13 +180,6 @@ describe('UserSetGenerator', () => {
     ];
 
     mockPermit.api.conditionSets.list.mockResolvedValue(mockConditionSets);
-    mockPermit.api.resources.get.mockResolvedValue({
-      attributes: {
-        department: { type: 'string', description: 'Department' },
-        level: { type: 'number', description: 'Level' },
-        role: { type: 'string', description: 'Role' },
-      },
-    });
 
     const generator = new UserSetGenerator(mockPermit, warningCollector);
     const result = await generator.generateHCL();
@@ -303,29 +190,6 @@ describe('UserSetGenerator', () => {
     expect(result).toContain('subject.department');
     expect(result).toContain('subject.level');
     expect(result).toContain('subject.role');
-  });
-
-  it('handles error when fetching user attributes', async () => {
-    const mockConditionSets = [
-      {
-        key: 'simple_set',
-        name: 'Simple Set',
-        type: 'userset',
-        conditions: { 'subject.email': { contains: '@example.com' } },
-        resource_id: null,
-      },
-    ];
-
-    mockPermit.api.conditionSets.list.mockResolvedValue(mockConditionSets);
-    mockPermit.api.resources.get.mockRejectedValue(new Error('Failed to get user resource'));
-
-    const generator = new UserSetGenerator(mockPermit, warningCollector);
-    const result = await generator.generateHCL();
-
-    expect(result).toContain('resource "permitio_user_set" "simple_set"');
-    expect(warningCollector.addWarning).toHaveBeenCalledWith(
-      expect.stringContaining('Failed to fetch user attributes'),
-    );
   });
 
   it('properly processes string conditions', async () => {
@@ -342,7 +206,6 @@ describe('UserSetGenerator', () => {
     ];
 
     mockPermit.api.conditionSets.list.mockResolvedValue(mockConditionSets);
-    mockPermit.api.resources.get.mockResolvedValue({ attributes: {} });
 
     const generator = new UserSetGenerator(mockPermit, warningCollector);
     const result = await generator.generateHCL();

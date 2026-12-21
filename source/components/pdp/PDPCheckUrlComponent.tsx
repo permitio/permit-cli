@@ -47,16 +47,18 @@ const PDPCheckUrlComponent: React.FC<PDPCheckUrlProps> = ({ options }) => {
           sdk: 'permit-cli',
         };
 
-        // Make the API call
-        const { data, error } = await getAllowedUrlCheck(payload, options['pdp-url']);
+        const { data, error, response } = await getAllowedUrlCheck(payload, options.pdpUrl);
 
-        if (error) {
-          setState({ loading: false, result: null, error });
-          return;
+        if (!response.ok) {
+          throw new Error(error || `HTTP ${response.status}`);
+        }
+        if (typeof data?.allow !== 'boolean') {
+          throw new TypeError('Missing or invalid PDP decision');
         }
 
-        setState({ loading: false, result: data?.allow ?? false, error: null });
+        setState({ loading: false, result: data.allow, error: null });
       } catch (error) {
+        process.exitCode = 1;
         setState({
           loading: false,
           result: null,

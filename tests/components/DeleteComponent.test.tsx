@@ -1,331 +1,113 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import DeleteComponent from '#src/components/env/DeleteComponent';
-import * as useAuth from '#src/components/AuthProvider';
-import * as useProjectAPI from '#src/hooks/useProjectAPI';
-import * as useEnvironmentApi from '#src/hooks/useEnvironmentApi';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Delete, { options } from '#src/commands/env/delete.js';
 
-// Mock the hooks
-vi.mock('#src/components/AuthProvider', () => ({
-  useAuth: vi.fn(),
-}));
+const apiKey = 'permit_key_'.concat('x'.repeat(97));
+const path = '/v2/projects/project1/envs';
+const target = { id: 'env2', name: 'Sandbox', key: 'test' };
+const requests: string[] = [];
+let lookup: Response;
+let deletion: Response;
 
-vi.mock('#src/hooks/useProjectAPI', () => ({
-  useProjectAPI: vi.fn(),
-}));
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+  lookup = Response.json(target);
+  deletion = new Response(null, { status: 204 });
+  requests.length = 0;
+  vi.stubGlobal('fetch', async (input: RequestInfo, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.pathname === '/v2/api-key/scope') {
+      return Response.json({ organization_id: 'org1', project_id: 'project1' });
+    }
+    requests.push(`${request.method} ${url.pathname}`);
+    return request.method === 'GET' ? lookup : deletion;
+  });
+});
 
-vi.mock('#src/hooks/useEnvironmentApi', () => ({
-  useEnvironmentApi: vi.fn(),
-}));
+afterEach(() => {
+  cleanup();
+  vi.clearAllTimers();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
-vi.mock('#src/components/Spinner.js', () => ({
-  default: () => 'Loading...',
-}));
+function remove(envId?: string, force = false) {
+  return render(<Delete options={options.parse({ apiKey, envId, force })} />);
+}
 
-// Mock process.exit to prevent tests from actually exiting
-const mockExit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
-
-// Helper function to wait for component updates
-const sleep = (ms: number) =>
-  new Promise(resolve => {
-    setTimeout(resolve, ms);
+describe('environment deletion', () => {
+  it('loads the requested ID before deleting exactly that environment with --force', async () => {
+    const { lastFrame } = remove('env2', true);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Environment successfully deleted'));
+    expect(requests).toEqual([`GET ${path}/env2`, `DELETE ${path}/env2`]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(process.exit).toHaveBeenCalledWith(0);
   });
 
-describe('DeleteComponent', () => {
-  // Setup common mock responses
-  const mockProjects = [
-    { id: 'project1', key: 'proj1', name: 'Project 1' },
-    { id: 'project2', key: 'proj2', name: 'Project 2' },
-  ];
-
-  const mockEnvironments = [
-    {
-      id: 'env1',
-      key: 'env1',
-      name: 'Environment 1',
-      description: 'Test env 1',
-    },
-    {
-      id: 'env2',
-      key: 'env2',
-      name: 'Environment 2',
-      description: 'Test env 2',
-    },
-  ];
-
-  // Mock functions that we'll control in tests
-  let mockDeleteEnvironment;
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockExit.mockClear();
-
-    // Create a fresh mock for each test
-    mockDeleteEnvironment = vi.fn().mockResolvedValue({
-      data: null,
-      error: null,
-    });
-
-    // Default mock implementations
-    vi.mocked(useAuth.useAuth).mockReturnValue({
-      authToken: 'test-token',
-      scope: {
-        organization_id: 'org1',
-        project_id: 'project1',
-        environment_id: 'env1',
-      },
-      loading: false,
-      error: null,
-    });
-
-    vi.mocked(useProjectAPI.useProjectAPI).mockReturnValue({
-      getProjects: vi.fn().mockResolvedValue({
-        data: mockProjects,
-        error: null,
-      }),
-    });
-
-    vi.mocked(useEnvironmentApi.useEnvironmentApi).mockReturnValue({
-      getEnvironments: vi.fn().mockResolvedValue({
-        data: mockEnvironments,
-        error: null,
-      }),
-      getEnvironment: vi.fn().mockImplementation(async (projectId, envId) => {
-        const env = mockEnvironments.find(item => item.id === envId);
-        return {
-          data: env || mockEnvironments[0],
-          error: env ? null : 'Environment not found',
-        };
-      }),
-      deleteEnvironment: mockDeleteEnvironment,
-      createEnvironment: vi.fn(),
-      copyEnvironment: vi.fn(),
-    });
+  it('identifies the environment before confirmation and deletes by its resolved ID', async () => {
+    const { lastFrame, stdin } = remove('test');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Sandbox (test)'));
+    expect(requests).toEqual([`GET ${path}/test`]);
+    stdin.write('delete');
+    await vi.waitFor(() => expect(lastFrame()).toContain('\ndelete'));
+    stdin.write('\r');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Environment successfully deleted'));
+    expect(requests).toEqual([`GET ${path}/test`, `DELETE ${path}/env2`]);
   });
 
-  it('shows loading projects state initially', () => {
-    const { lastFrame } = render(<DeleteComponent />);
-    expect(lastFrame()).toMatch(/Loading/iu);
+  it('cancels without deleting if the user does not confirm', async () => {
+    const { lastFrame, stdin } = remove('env2');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Sandbox (test)'));
+    stdin.write('\r');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Deletion cancelled'));
+    expect(requests).toEqual([`GET ${path}/env2`]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(process.exit).toHaveBeenCalledWith(1);
   });
 
-  it('handles project selection when projectId is not provided', async () => {
-    const { lastFrame } = render(<DeleteComponent />);
-
-    // Wait for the effect to load projects
-    await sleep(100);
-
-    // Should now show project selection or environment selection since we have a default project
-    expect(lastFrame()).toMatch(/Select|Environment/iu);
+  it('does not delete if the lookup returns an error', async () => {
+    lookup = Response.json({ detail: 'Environment not found' }, { status: 404 });
+    const { lastFrame } = remove('missing', true);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Environment not found'));
+    expect(requests).toEqual([`GET ${path}/missing`]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(process.exit).toHaveBeenCalledWith(1);
   });
 
-  it('skips to environment selection when projectId is provided', async () => {
-    const { lastFrame } = render(<DeleteComponent environmentId="env1" />);
-
-    // Wait for projects to load and then environments
-    await sleep(200);
-
-    // Should show environment selection or confirmation screen
-    expect(lastFrame()).toMatch(/Select|Environment|delete/iu);
+  it('refuses to delete when the lookup omits the environment ID', async () => {
+    lookup = Response.json({ name: 'Sandbox', key: 'test' });
+    const { lastFrame } = remove('test', true);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Failed to fetch environment'));
+    expect(requests).toEqual([`GET ${path}/test`]);
   });
 
-  it('skips to confirmation when both projectId and environmentId are provided', async () => {
-    // Set up getEnvironment to return a specific environment
-    const mockGetEnvironment = vi.fn().mockResolvedValue({
-      data: mockEnvironments[0],
-      error: null,
-    });
-
-    vi.mocked(useEnvironmentApi.useEnvironmentApi).mockReturnValue({
-      getEnvironments: vi.fn().mockResolvedValue({
-        data: mockEnvironments,
-        error: null,
-      }),
-      getEnvironment: mockGetEnvironment,
-      deleteEnvironment: vi.fn().mockResolvedValue({
-        data: null,
-        error: null,
-      }),
-      createEnvironment: vi.fn(),
-      copyEnvironment: vi.fn(),
-    });
-
-    const { lastFrame } = render(<DeleteComponent environmentId="env1" />);
-
-    // Wait for projects to load and then environments
-    await sleep(200);
-
-    // Should show delete confirmation or deleting state
-    expect(lastFrame()).toMatch(/delete|confirm|Deleting/iu);
+  it('reports a rejected deletion and exits unsuccessfully', async () => {
+    deletion = Response.json({ detail: 'Forbidden' }, { status: 403 });
+    const { lastFrame } = remove('env2', true);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Failed to delete environment'));
+    expect(requests).toEqual([`GET ${path}/env2`, `DELETE ${path}/env2`]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(process.exit).toHaveBeenCalledWith(1);
   });
 
-  it('skips confirmation with force flag and goes straight to deleting', async () => {
-    // Explicitly mock getEnvironment to return a valid environment
-    const mockGetEnvironment = vi.fn().mockResolvedValue({
-      data: mockEnvironments[0],
-      error: null,
-    });
-
-    // Explicitly setup all mocks for this test case
-    vi.mocked(useEnvironmentApi.useEnvironmentApi).mockReturnValue({
-      getEnvironments: vi.fn().mockResolvedValue({
-        data: mockEnvironments,
-        error: null,
-      }),
-      getEnvironment: mockGetEnvironment,
-      deleteEnvironment: mockDeleteEnvironment,
-      createEnvironment: vi.fn(),
-      copyEnvironment: vi.fn(),
-    });
-
-    // Render component with force flag
-    const { lastFrame } = render(<DeleteComponent environmentId="env1" force={true} />);
-
-    // Wait longer to ensure all effects complete
-    await sleep(500);
-
-    // This expectation now accounts for both success and error paths
-    const frame = lastFrame();
-
-    // Be more flexible in our assertion - look for error or deleting states
-    expect(frame).toMatch(/Deleting|deleted|Error|No environment/iu);
+  it('still requires a menu selection when --force is used without an ID', async () => {
+    lookup = Response.json([{ id: 'env1', key: 'keep', name: 'Keep' }, target]);
+    const { lastFrame, stdin } = remove(undefined, true);
+    await vi.waitFor(() => expect(lastFrame()).toContain('Sandbox (test)'));
+    expect(requests).toEqual([`GET ${path}`]);
+    stdin.write('2');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Environment successfully deleted'));
+    expect(requests).toEqual([`GET ${path}`, `DELETE ${path}/env2`]);
   });
 
-  it('handles API errors when deleting environment', async () => {
-    // Setup mock to return error
-    const mockDeleteWithError = vi.fn().mockResolvedValue({
-      data: null,
-      error: 'Failed to delete environment',
-    });
-
-    // Overwrite the API mock specifically for this test
-    vi.mocked(useEnvironmentApi.useEnvironmentApi).mockReturnValue({
-      getEnvironments: vi.fn().mockResolvedValue({
-        data: mockEnvironments,
-        error: null,
-      }),
-      getEnvironment: vi.fn().mockResolvedValue({
-        data: mockEnvironments[0],
-        error: null,
-      }),
-      deleteEnvironment: mockDeleteWithError,
-      createEnvironment: vi.fn(),
-      copyEnvironment: vi.fn(),
-    });
-
-    // Render component with force flag to skip confirmation
-    const { lastFrame } = render(<DeleteComponent environmentId="env1" force={true} />);
-
-    // Wait longer to ensure all effects complete
-    await sleep(500);
-
-    // Check if error handling is triggered - we should see an "error" message
-    // Or process.exit should be called
-    expect(lastFrame().toLowerCase().includes('error') || mockExit.mock.calls.length > 0).toBe(
-      true,
-    );
-  });
-
-  it('handles environment not found error', async () => {
-    // Setup mock for getEnvironment that returns an error
-    const mockGetEnvironment = vi.fn().mockResolvedValue({
-      data: null,
-      error: 'Environment not found',
-    });
-
-    vi.mocked(useEnvironmentApi.useEnvironmentApi).mockReturnValue({
-      getEnvironments: vi.fn().mockResolvedValue({
-        data: mockEnvironments,
-        error: null,
-      }),
-      getEnvironment: mockGetEnvironment,
-      deleteEnvironment: vi.fn(),
-      createEnvironment: vi.fn(),
-      copyEnvironment: vi.fn(),
-    });
-
-    const { lastFrame } = render(<DeleteComponent environmentId="non-existent-env" />);
-
-    // Wait for operations to complete
-    await sleep(200);
-
-    // Should show environment selection or error message
-    expect(lastFrame()).toMatch(/Select|Environment|Error/iu);
-  });
-
-  it('handles project not found error', async () => {
-    // Mock getProjects to return a specific project
-    const mockGetProjects = vi.fn().mockResolvedValue({
-      data: mockProjects.filter(project => project.id !== 'non-existent-project'),
-      error: null,
-    });
-
-    vi.mocked(useProjectAPI.useProjectAPI).mockReturnValue({
-      getProjects: mockGetProjects,
-    });
-
-    const { lastFrame } = render(<DeleteComponent />);
-
-    // Wait for operations to complete
-    await sleep(100);
-
-    // Should show project selection or environment selection
-    expect(lastFrame()).toMatch(/Select|project|environment/iu);
-  });
-
-  it('handles empty projects list error', async () => {
-    // Set our mock auth to use a null project_id
-    vi.mocked(useAuth.useAuth).mockReturnValue({
-      authToken: 'test-token',
-      scope: {
-        organization_id: 'org1',
-        project_id: null, // No project ID
-        environment_id: null,
-      },
-      loading: false,
-      error: null,
-    });
-
-    // Setup mocks
-    const mockGetProjects = vi.fn().mockResolvedValue({
-      data: [],
-      error: null,
-    });
-
-    vi.mocked(useProjectAPI.useProjectAPI).mockReturnValue({
-      getProjects: mockGetProjects,
-    });
-
-    const { lastFrame } = render(<DeleteComponent />);
-
-    // Wait for operations to complete
-    await sleep(100);
-
-    // The component might either show an error or skip to environment selection
-    expect(lastFrame()).toMatch(/Error|No projects|empty|not found|Environment|Select/iu);
-  });
-
-  it('handles empty environments list error', async () => {
-    // Setup mocks
-    const mockGetEnvironments = vi.fn().mockResolvedValue({
-      data: [],
-      error: null,
-    });
-
-    vi.mocked(useEnvironmentApi.useEnvironmentApi).mockReturnValue({
-      getEnvironments: mockGetEnvironments,
-      getEnvironment: vi.fn(),
-      deleteEnvironment: vi.fn(),
-      createEnvironment: vi.fn(),
-      copyEnvironment: vi.fn(),
-    });
-
-    const { lastFrame } = render(<DeleteComponent />);
-
-    // Wait for operations to complete
-    await sleep(200);
-
-    // Should show error about no environments or environment selection
-    expect(lastFrame()).toMatch(/Error|No environment|empty|not found|Select/iu);
+  it('stops when there are no environments to select', async () => {
+    lookup = Response.json([]);
+    const { lastFrame } = remove();
+    await vi.waitFor(() => expect(lastFrame()).toContain('No environments found'));
+    expect(requests).toEqual([`GET ${path}`]);
   });
 });

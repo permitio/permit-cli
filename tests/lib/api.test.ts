@@ -15,7 +15,7 @@ describe('API', () => {
       'testToken',
       'testCookie',
       'GET',
-      'testBody',
+      { body: 'testBody' },
     );
     expect(response.status).toBe(200);
     expect(response.response.id).toBe('testId');

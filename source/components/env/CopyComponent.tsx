@@ -1,189 +1,127 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Text } from 'ink';
+import React, { useEffect, useRef, useState } from 'react';
+import { Text, useApp, useStdin } from 'ink';
 import { TextInput } from '@inkjs/ui';
+import SelectInput from 'ink-select-input';
 import { useEnvironmentApi } from '#src/hooks/useEnvironmentApi.js';
-import type { EnvironmentCopy } from '#src/hooks/useEnvironmentApi.js';
-import EnvironmentSelection from '#src/components/EnvironmentSelection.js';
-import type { ActiveState } from '#src/components/EnvironmentSelection.js';
-import { cleanKey } from '#src/lib/env/copy/utils.js';
+import { useProjectAPI } from '#src/hooks/useProjectAPI.js';
 import { useAuth } from '#src/components/AuthProvider.js';
+import { prepareTransfer } from '#src/lib/env/copy/transfer.js';
+import type { Prompt, TransferOptions } from '#src/lib/env/copy/transfer.js';
+import { migrateData } from '#src/lib/env/migration/index.js';
 
-interface Props {
-  from?: string | undefined;
-  name?: string | undefined;
-  description?: string | undefined;
-  to?: string | undefined;
-  conflictStrategy?: 'fail' | 'overwrite' | undefined;
+interface Question extends Prompt {
+  answer: (value: string) => void;
 }
 
-interface EnvCopyBody {
-  existingEnvId?: string | null | undefined;
-  newEnvKey?: string | null | undefined;
-  newEnvName?: string | null | undefined;
-  newEnvDescription?: string | null;
-  conflictStrategy?: string | null | undefined;
+interface Result {
+  lines: string[];
+  failed: boolean;
 }
 
-export default function CopyComponent({
-  from,
-  to: envToId,
-  name,
-  description,
-  conflictStrategy,
-}: Props) {
-  const [error, setError] = React.useState<string | null>(null);
-  const [authToken, setAuthToken] = React.useState<string | null>(null);
-  const [state, setState] = useState<
-    'loading' | 'selecting-env' | 'selecting-name' | 'selecting-description' | 'copying' | 'done'
-  >('loading');
-  const [projectFrom, setProjectFrom] = useState<string | null | undefined>(null);
-  const [envToName, setEnvToName] = useState<string | undefined>(name);
-  const [envFrom, setEnvFrom] = useState<string | undefined>(from);
-  // Initialize with provided description - crucial to differentiate between undefined and empty string
-  const [envToDescription, setEnvToDescription] = useState<string | undefined>(description);
-
-  const { copyEnvironment } = useEnvironmentApi();
-  const auth = useAuth();
+export default function CopyComponent(options: TransferOptions) {
+  const { scope, authToken } = useAuth();
+  const { exit } = useApp();
+  const { isRawModeSupported } = useStdin();
+  const { getEnvironments, copyEnvironment } = useEnvironmentApi();
+  const { getProjects } = useProjectAPI();
+  const [question, setQuestion] = useState<Question>();
+  const [progress, setProgress] = useState('Checking environments…');
+  const [result, setResult] = useState<Result>();
+  const started = useRef(false);
 
   useEffect(() => {
-    if (auth.error) {
-      setError(auth.error);
-      return;
-    }
-    if (!auth.loading) {
-      setProjectFrom(auth.scope.project_id);
-      setAuthToken(auth.authToken);
-    }
-  }, [auth]);
+    if (!result) return;
+    process.exitCode = result.failed ? 1 : 0;
+    exit();
+  }, [exit, result]);
 
   useEffect(() => {
-    if (error || state === 'done') {
-      process.exit(error ? 1 : 0);
-    }
-  }, [error, state]);
+    if (started.current) return;
+    started.current = true;
 
-  useEffect(() => {
-    const handleEnvCopy = async (envCopyBody: EnvCopyBody) => {
-      let body = {};
-      if (envCopyBody.existingEnvId) {
-        body = {
-          target_env: { existing: envCopyBody.existingEnvId },
-        };
-      } else if (envCopyBody.newEnvKey && envCopyBody.newEnvName) {
-        body = {
-          target_env: {
-            new: {
-              key: cleanKey(envCopyBody.newEnvKey),
-              name: envCopyBody.newEnvName,
-              description: envCopyBody.newEnvDescription ?? '',
-            },
+    const ask = (prompt: Prompt) => {
+      if (!isRawModeSupported) {
+        if (prompt.fallback !== undefined) return Promise.resolve(prompt.fallback);
+        throw new Error(prompt.message);
+      }
+      return new Promise<string>(resolve => {
+        setQuestion({
+          ...prompt,
+          answer(value) {
+            setQuestion(undefined);
+            resolve(value);
           },
-        };
-      }
-      if (conflictStrategy) {
-        body = {
-          ...body,
-          conflict_strategy: envCopyBody.conflictStrategy ?? 'fail',
-        };
-      }
-      const { error: requestError } = await copyEnvironment(
-        projectFrom ?? '',
-        envFrom ?? '',
-        body as EnvironmentCopy,
-      );
-      if (requestError) {
-        setError(`Error while copying Environment: ${requestError}`);
-        return;
-      }
-      setState('done');
+        });
+      });
     };
 
-    if (
-      ((envToName && conflictStrategy) || envToId) &&
-      envFrom &&
-      projectFrom &&
-      authToken &&
-      (envToDescription !== undefined || envToId)
-    ) {
-      setState('copying');
-      handleEnvCopy({
-        newEnvKey: envToName,
-        newEnvName: envToName,
-        newEnvDescription: envToDescription ?? '',
-        existingEnvId: envToId,
-        conflictStrategy,
-      });
-    }
+    const run = async () => {
+      const lines: string[] = [];
+      try {
+        const transfer = await prepareTransfer(options, {
+          scope,
+          ask,
+          getProjects,
+          getEnvironments,
+          copyEnvironment,
+          progress: setProgress,
+        });
+        if (options.mode === 'copy') lines.push('Environment copied successfully.');
+        if (options.mode === 'copy' && !options.dataMigration) {
+          setResult({ lines, failed: false });
+          return;
+        }
+
+        setProgress('Migrating environment data…');
+        const errors: string[] = [];
+        const results = await migrateData({
+          ...transfer,
+          token: authToken,
+          skipUsers: options.skipUsers ?? false,
+          skipResources: options.skipResources ?? false,
+          onError(message) {
+            if (errors.length < 5) errors.push(message);
+          },
+        });
+        lines.push('Data migration summary');
+        for (const [kind, counts] of Object.entries(results)) {
+          const { success, failed, skipped } = counts;
+          const label = kind.replaceAll(/[A-Z]/gu, ' $&').toLowerCase();
+          lines.push(`${label}  ${success} succeeded, ${failed} failed, ${skipped} skipped`);
+        }
+        const failed = Object.values(results).some(counts => counts.failed > 0);
+        if (failed) {
+          lines.push(...errors, 'Inspect the target before retrying. Successful writes remain.');
+        }
+        setResult({ lines, failed });
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'Transfer failed. Check your connection.';
+        setResult({ lines: [...lines, message], failed: true });
+      }
+    };
+    void run();
   }, [
     authToken,
-    conflictStrategy,
+    scope,
+    getEnvironments,
+    getProjects,
     copyEnvironment,
-    envFrom,
-    envToDescription,
-    envToId,
-    envToName,
-    projectFrom,
+    isRawModeSupported,
+    options,
   ]);
 
-  const handleEnvFromSelection = useCallback(
-    (_organisation_id: ActiveState, _project_id: ActiveState, environment_id: ActiveState) => {
-      setEnvFrom(environment_id.value);
-    },
-    [],
-  );
-
-  useEffect(() => {
-    if (!envFrom) {
-      setState('selecting-env');
-    } else if (!envToName && !envToId) {
-      setState('selecting-name');
-    } else if (envToDescription === undefined && !envToId) {
-      setState('selecting-description');
-    } else if (envToName && envFrom) {
-      // If we have name and source env, and description is defined (even if empty), proceed
-      setState('copying');
-    }
-  }, [envFrom, envToDescription, envToId, envToName]);
+  if (result) return <Text>{result.lines.join('\n')}</Text>;
+  if (!question) return <Text>{progress}</Text>;
 
   return (
-    <>
-      {state === 'selecting-env' && authToken && (
-        <>
-          <Text>Select an existing Environment to copy from.</Text>
-          <EnvironmentSelection
-            accessToken={authToken}
-            cookie={''}
-            onComplete={handleEnvFromSelection}
-            onError={setError}
-          />
-        </>
+    <React.Fragment key={question.message}>
+      <Text>{question.message}</Text>
+      {question.choices ? (
+        <SelectInput items={question.choices} onSelect={item => question.answer(item.value)} />
+      ) : (
+        <TextInput onSubmit={question.answer} />
       )}
-      {authToken && state === 'selecting-name' && (
-        <>
-          <Text>Input the new Environment name to copy to.</Text>
-          <TextInput
-            onSubmit={selectedName => {
-              setEnvToName(selectedName);
-            }}
-            placeholder={'Enter name here...'}
-          />
-        </>
-      )}
-      {authToken && state === 'selecting-description' && (
-        <>
-          <Text>Input the new Environment Description (press Enter to skip).</Text>
-          <TextInput
-            onSubmit={selectedDescription => {
-              setEnvToDescription(selectedDescription);
-              setState('copying');
-            }}
-            placeholder={'Enter description here (optional)...'}
-          />
-        </>
-      )}
-
-      {state === 'done' && <Text>Environment copied successfully</Text>}
-      {error && <Text>{error}</Text>}
-    </>
+    </React.Fragment>
   );
 }

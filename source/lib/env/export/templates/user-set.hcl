@@ -1,14 +1,17 @@
 {{#each sets}}
-resource "permitio_user_set" "{{key}}" {
-  key = "{{key}}"
-  name = "{{name}}"
-  conditions = jsonencode({{{formatConditions conditions}}})
-{{#if resource}}
-  resource = "{{resource}}"
+resource "permitio_user_set" "{{label}}" {
+  key = {{quote key}}
+  name = {{quote name}}
+  conditions = {{jsonencode conditions}}
+{{#if description}}
+  description = {{quote description}}
 {{/if}}
-{{#if depends_on.length}}
+{{#if parent}}
+  parent_id = permitio_user_set.{{parent}}.id
+{{/if}}
+{{#if dependencies.length}}
   depends_on = [
-    {{#each depends_on}}
+    {{#each dependencies}}
     {{this}}{{#unless @last}},{{/unless}}
     {{/each}}
   ]

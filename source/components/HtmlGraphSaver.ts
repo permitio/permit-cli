@@ -1,51 +1,21 @@
-import { readFileSync, writeFileSync } from 'fs';
-import { resolve } from 'path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import open from 'open';
 
-// Define the data structure for a graph node's data
-interface GraphNodeData {
-  id: string;
-  label: string;
-}
+import type { generateGraphData } from '#src/components/GraphDataGenerator.js';
 
-// Define a graph node; `classes` is optional
-interface GraphNode {
-  data: GraphNodeData;
-  classes?: string;
-}
-
-// Define the data structure for a graph edge's data
-interface GraphEdgeData {
-  source: string;
-  target: string;
-  label: string;
-}
-
-// Define a graph edge; here `classes` is required
-interface GraphEdge {
-  data: GraphEdgeData;
-  classes: string;
-}
-
-// Define the overall GraphData structure
-interface GraphData {
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-}
-
-export const saveHTMLGraph = (graphData: GraphData) => {
+/** Save the interactive graph even when a desktop browser is unavailable. */
+export async function saveHTMLGraph(graphData: ReturnType<typeof generateGraphData>) {
   const templatePath = new URL('graph-template/graph-template.html', import.meta.url);
-
-  let htmlTemplate = readFileSync(templatePath, 'utf8');
-
-  htmlTemplate = htmlTemplate.replace(
-    '<!-- GRAPH_DATA_PLACEHOLDER -->',
-    JSON.stringify(graphData, null, 2),
+  const html = readFileSync(templatePath, 'utf8').replace('<!-- GRAPH_DATA_PLACEHOLDER -->', () =>
+    JSON.stringify(graphData).replaceAll('<', String.raw`\u003c`),
   );
-
-  const outputHTMLPath = resolve(process.cwd(), 'permit-graph.html');
-
-  writeFileSync(outputHTMLPath, htmlTemplate, 'utf8');
-  console.log(`Graph saved as: ${outputHTMLPath}`);
-  open(outputHTMLPath);
-};
+  const path = resolve(process.cwd(), 'permit-graph.html');
+  writeFileSync(path, html, 'utf8');
+  console.log(`Graph saved as: ${path}`);
+  try {
+    await open(path);
+  } catch {
+    console.warn(`Could not launch a browser. Open ${path} manually.`);
+  }
+}

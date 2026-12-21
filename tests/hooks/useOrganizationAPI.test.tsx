@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { render } from 'ink-testing-library';
 import { Text } from 'ink';
-import { getMockFetchResponse } from '#tests/utils.js';
 
 globalThis.fetch = vi.fn();
 
@@ -16,9 +15,8 @@ describe('useOrganisationApi', () => {
     const TestComponent = () => {
       const { getOrgs } = useOrganisationApi();
 
-      (fetch as any).mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        json: async () => [
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json([
           {
             key: 'org-key',
             id: 'org-id',
@@ -29,8 +27,8 @@ describe('useOrganisationApi', () => {
             name: 'Organization Name',
             settings: {},
           },
-        ],
-      });
+        ]),
+      );
 
       const fetchOrgs = async () => {
         const { data: orgs } = await getOrgs();
@@ -53,9 +51,8 @@ describe('useOrganisationApi', () => {
       const { getOrg } = useOrganisationApi();
       const organizationId = 'org-id';
 
-      (fetch as any).mockResolvedValueOnce({
-        ...getMockFetchResponse(),
-        json: async () => ({
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({
           key: 'org-key',
           id: 'org-id',
           is_enterprise: false,
@@ -65,7 +62,7 @@ describe('useOrganisationApi', () => {
           name: 'Organization Name',
           settings: {},
         }),
-      });
+      );
 
       const fetchOrg = async () => {
         const { data: org } = await getOrg(organizationId);
@@ -87,7 +84,7 @@ describe('useOrganisationApi', () => {
     const TestComponent = () => {
       const { getOrgs } = useOrganisationApi();
 
-      (fetch as any).mockRejectedValueOnce(new Error('Failed to fetch organizations'));
+      vi.mocked(fetch).mockRejectedValueOnce(new Error('Failed to fetch organizations'));
 
       const fetchOrgs = async () => {
         try {
@@ -114,7 +111,7 @@ describe('useOrganisationApi', () => {
       const { getOrg } = useOrganisationApi();
       const organizationId = 'org-id';
 
-      (fetch as any).mockRejectedValueOnce(new Error('Failed to fetch organization'));
+      vi.mocked(fetch).mockRejectedValueOnce(new Error('Failed to fetch organization'));
 
       const fetchOrg = async () => {
         try {

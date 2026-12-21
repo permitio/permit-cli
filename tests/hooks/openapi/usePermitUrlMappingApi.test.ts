@@ -1,184 +1,148 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { usePermitUrlMappingApi } from '#src/hooks/openapi/usePermitUrlMappingApi';
+import { createElement } from 'react';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { usePermitUrlMappingApi } from '#src/hooks/openapi/usePermitUrlMappingApi.js';
 
-// Mock the auth hook
-vi.mock('#src/components/AuthProvider', () => ({
-  useAuth: vi.fn(() => ({
-    authToken: 'mock_token',
-    loading: false,
-    error: null,
-    scope: {
-      organization_id: 'org_1',
-      project_id: 'proj_1',
-      environment_id: 'env_1',
-    },
-  })),
-}));
+const rule = {
+  url: '/documents',
+  http_method: 'get',
+  action: 'read',
+  resource: 'document',
+  headers: {},
+} as const;
 
-// Mock function implementations
-const mockDeleteFn = vi.fn().mockImplementation(() => ({
-  data: { success: true },
-  error: null,
-  response: { status: 204 },
-}));
+function apply(url: string = rule.url) {
+  let submit: ReturnType<typeof usePermitUrlMappingApi>['applyUrlMappings'];
+  function Processor() {
+    ({ applyUrlMappings: submit } = usePermitUrlMappingApi());
+    return null;
+  }
+  render(createElement(Processor));
+  return submit!([{ ...rule, url }]);
+}
 
-const mockPostFn = vi.fn().mockImplementation(() => ({
-  data: [
-    {
-      id: 'url1',
-      url: '/api/users',
-      http_method: 'GET',
-      resource: 'user',
-      action: 'read',
-    },
-  ],
-  error: null,
-  response: { status: 201 },
-}));
-
-// Mock the client hook
-vi.mock('#src/hooks/useClient', () => ({
-  default: () => ({
-    authenticatedApiClient: () => ({
-      DELETE: mockDeleteFn,
-      POST: mockPostFn,
-    }),
-  }),
-}));
-
-// Mock React hooks
-vi.mock('react', async () => {
-  const React = await vi.importActual('react');
-  return {
-    ...React,
-    useCallback: fn => fn,
-    useMemo: fn => fn(),
-  };
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
 });
 
-describe('usePermitUrlMappingApi', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('should delete URL mappings by source', async () => {
-    const { deleteUrlMappings } = usePermitUrlMappingApi();
-
-    const deleteResult = await deleteUrlMappings('openapi');
-
-    expect(mockDeleteFn).toHaveBeenCalledWith(
-      '/v2/facts/{proj_id}/{env_id}/proxy_configs/{proxy_config_id}',
-      { proxy_config_id: 'openapi' },
-      undefined,
-      undefined,
-    );
-    expect(deleteResult.success).toBeTruthy();
-    expect(deleteResult.data).toBeNull();
-    expect(deleteResult.status).toBe(204);
-  });
-
-  it('should handle DELETE error response', async () => {
-    // Override the mock for this test
-    mockDeleteFn.mockResolvedValueOnce({
-      data: null,
-      error: { detail: 'Resource not found' },
-      response: { status: 404 },
+describe('OpenAPI URL mappings', () => {
+  it('creates a generated proxy when the key does not exist', async () => {
+    const requests: Request[] = [];
+    vi.stubGlobal('fetch', (request: Request) => {
+      requests.push(request);
+      return request.method === 'GET'
+        ? new Response(null, { status: 404 })
+        : Response.json({}, { status: 201 });
     });
-
-    const { deleteUrlMappings } = usePermitUrlMappingApi();
-
-    const deleteResult = await deleteUrlMappings('nonexistent');
-
-    expect(deleteResult.success).toBeFalsy();
-    expect(deleteResult.error).toContain('Resource not found');
+    await apply();
+    expect(requests.map(request => request.method)).toEqual(['GET', 'POST']);
+    expect(await requests[1]?.json()).toEqual({
+      key: 'openapi',
+      name: 'OpenAPI Generated Mappings',
+      mapping_rules: [rule],
+      auth_mechanism: 'Headers',
+      secret: {},
+    });
   });
 
-  it('should create URL mappings', async () => {
-    const { createUrlMappings } = usePermitUrlMappingApi();
-
-    const mappings = [
-      {
-        url: '/api/users',
-        http_method: 'GET',
-        resource: 'user',
-        action: 'read',
-      },
-    ];
-
-    const createResult = await createUrlMappings(mappings, 'Bearer', 'Authorization');
-
-    expect(mockPostFn).toHaveBeenCalledWith(
-      '/v2/facts/{proj_id}/{env_id}/proxy_configs',
-      undefined,
-      {
+  it.each([
+    'https://other.example/documents',
+    'http://api.example/documents',
+    'https://api.example:444/documents',
+    '/documents',
+  ])('does not reuse configured credentials for a different destination (%s)', async url => {
+    const fetch = vi.fn(() =>
+      Response.json({
         key: 'openapi',
         name: 'OpenAPI Generated Mappings',
-        mapping_rules: mappings,
+        mapping_rules: [{ ...rule, url: 'https://api.example/current' }],
         auth_mechanism: 'Bearer',
-        secret: 'Authorization',
-      },
+      }),
     );
-    expect(createResult.success).toBeTruthy();
-    expect(createResult.data).toHaveLength(1);
-    expect(createResult.data[0].url).toBe('/api/users');
-    expect(createResult.data[0].resource).toBe('user');
+    vi.stubGlobal('fetch', fetch);
+    await expect(apply(url)).rejects.toThrow('New proxy origin');
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
-  it('should handle create URL mappings error', async () => {
-    // Override the mock for this test
-    mockPostFn.mockResolvedValueOnce({
-      data: null,
-      error: { detail: 'Invalid mapping format' },
-      response: { status: 400 },
+  it.each(['//api.example/documents', 'https://user@api.example/documents', 'invalid'])(
+    'rejects an ambiguous or malformed destination before contacting the proxy API (%s)',
+    async url => {
+      const fetch = vi.fn();
+      vi.stubGlobal('fetch', fetch);
+      await expect(apply(url)).rejects.toThrow(/origin|destination/u);
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it('allows a new path on the same origin without changing credentials', async () => {
+    const fetch = vi.fn((request: Request) =>
+      request.method === 'GET'
+        ? Response.json({
+            key: 'openapi',
+            name: 'OpenAPI Generated Mappings',
+            mapping_rules: [{ ...rule, url: 'https://api.example:443/current' }],
+            auth_mechanism: 'Bearer',
+          })
+        : Response.json({}),
+    );
+    vi.stubGlobal('fetch', fetch);
+    await apply('https://api.example/documents');
+    expect(fetch.mock.calls.map(([request]) => request.method)).toEqual(['GET', 'PATCH']);
+  });
+
+  it('updates the rule set in one request without changing the proxy identity or secret', async () => {
+    const stale = { ...rule, url: '/obsolete' };
+    const writes: Request[] = [];
+    vi.stubGlobal('fetch', (request: Request) => {
+      if (request.method === 'GET') {
+        return Response.json({
+          key: 'openapi',
+          mapping_rules: [stale, { ...rule, action: 'old' }],
+          name: 'OpenAPI Generated Mappings',
+          auth_mechanism: 'Basic',
+        });
+      }
+      writes.push(request);
+      return Response.json({});
     });
-
-    const { createUrlMappings } = usePermitUrlMappingApi();
-
-    const mappings = [
-      {
-        url: '/api/users',
-        http_method: 'INVALID',
-        resource: 'user',
-        action: 'read',
-      },
-    ];
-
-    const createResult = await createUrlMappings(mappings, 'Bearer', 'Authorization');
-
-    expect(createResult.success).toBeFalsy();
-    expect(createResult.error).toContain('Invalid mapping format');
+    await apply();
+    expect(writes.map(request => request.method)).toEqual(['PATCH']);
+    expect(writes[0]?.url).toMatch(/\/proxy_configs\/openapi$/u);
+    expect(await writes[0]?.json()).toEqual({
+      mapping_rules: [{ ...stale, should_delete: true }, rule],
+    });
   });
 
-  it('should handle network errors', async () => {
-    // Override the mock for this test
-    mockDeleteFn.mockRejectedValueOnce(new Error('Network error'));
-
-    const { deleteUrlMappings } = usePermitUrlMappingApi();
-
-    const deleteResult = await deleteUrlMappings('openapi');
-
-    expect(deleteResult.success).toBeFalsy();
-    expect(deleteResult.error).toContain('Network error');
+  it('does not change a manually configured proxy with the same key', async () => {
+    const config = { key: 'openapi', name: 'Customer API', mapping_rules: [rule] };
+    const fetch = vi.fn(() => Response.json(config));
+    vi.stubGlobal('fetch', fetch);
+    await expect(apply()).rejects.toThrow('different proxy');
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
-  it('should handle JSON error responses', async () => {
-    // Override the mock for this test
-    mockPostFn.mockRejectedValueOnce('{"detail":"Bad request"}');
+  it.each([403, 500, 200])('stops on an invalid proxy read with HTTP %i', async status => {
+    const fetch = vi.fn(() => Response.json({ key: 'another', mapping_rules: [] }, { status }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(apply()).rejects.toThrow('Failed to read OpenAPI mappings');
+    expect(fetch).toHaveBeenCalledOnce();
+  });
 
-    const { createUrlMappings } = usePermitUrlMappingApi();
+  it('does not replace a proxy that appeared after the initial read', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(null, { status: 409 }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(apply()).rejects.toThrow('Failed to create OpenAPI mappings: 409');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 
-    const mappings = [
-      {
-        url: '/api/users',
-        http_method: 'GET',
-        resource: 'user',
-        action: 'read',
-      },
-    ];
-
-    const createResult = await createUrlMappings(mappings, 'Bearer', 'Authorization');
-
-    expect(createResult.success).toBeFalsy();
-    expect(createResult.error).toContain('Bad request');
+  it('propagates network failures without retrying the write', async () => {
+    const fetch = vi.fn().mockRejectedValue(new Error('offline'));
+    vi.stubGlobal('fetch', fetch);
+    await expect(apply()).rejects.toThrow('offline');
+    expect(fetch).toHaveBeenCalledOnce();
   });
 });

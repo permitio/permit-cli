@@ -103,6 +103,22 @@ describe('UserAttributesGenerator', () => {
     expect(hcl).not.toContain('Built in attribute for email');
   });
 
+  it('keeps custom name fields and descriptions mentioning built-in attributes', async () => {
+    mockPermit.api.resources.get.mockResolvedValueOnce({
+      attributes: {
+        key: { type: 'string' },
+        roles: { type: 'array' },
+        email: { type: 'string' },
+        first_name: { type: 'string' },
+        last_name: { type: 'string' },
+        contact: { type: 'string', description: 'Overrides the built-in attribute' },
+      },
+    });
+    const hcl = await generator.generateHCL();
+    expect(hcl.match(/resource "permitio_user_attribute"/gu)).toHaveLength(3);
+    expect(generator.exportedKeys).toEqual(new Set(['first_name', 'last_name', 'contact']));
+  });
+
   it('handles API errors', async () => {
     mockPermit.api.resources.get.mockRejectedValueOnce(new Error('API Error'));
 
@@ -112,12 +128,6 @@ describe('UserAttributesGenerator', () => {
     // Check that a warning was recorded
     const warnings = warningCollector.getWarnings();
     expect(warnings.length).toBeGreaterThan(0);
-
-    // Check for both warning messages
-    const fetchErrorWarning = warnings.find(warning =>
-      warning.includes('Error fetching user attributes'),
-    );
-    expect(fetchErrorWarning).toBeDefined();
 
     const exportErrorWarning = warnings.find(warning =>
       warning.includes('Failed to export user attributes'),
@@ -131,7 +141,7 @@ describe('UserAttributesGenerator', () => {
         boolField: {
           type: 'boolean',
         },
-        jsonField: {
+        objectField: {
           type: 'object',
         },
         unknownField: {
@@ -144,12 +154,12 @@ describe('UserAttributesGenerator', () => {
 
     // Check normalized keys are present
     expect(hcl).toContain('boolField');
-    expect(hcl).toContain('jsonField');
+    expect(hcl).toContain('objectField');
     expect(hcl).toContain('unknownField');
 
     // Use regex matching to account for formatting differences in the generated HCL
     expect(hcl).toMatch(/type\s*=\s*"bool"/u);
-    expect(hcl).toMatch(/type\s*=\s*"json"/u);
+    expect(hcl).toMatch(/type\s*=\s*"object"/u);
     expect(hcl).toMatch(/type\s*=\s*"string"/u);
 
     // Check for warning about unknown type

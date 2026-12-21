@@ -7,51 +7,43 @@ import { saveHTMLGraph } from '#src/components/HtmlGraphSaver.js';
 
 export default function Graph() {
   const { scope, loading: authLoading, error: authError } = useAuth();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [noData, setNoData] = useState(false);
   const { fetchGraphData } = useGraphDataApi();
 
   useEffect(() => {
-    if (!scope.project_id || !scope.environment_id) {
-      setError(
-        'Required project or environment not found in auth context. Please ensure you are logged in with the proper scope.',
-      );
-    }
-  }, [scope.project_id, scope.environment_id]);
-
-  useEffect(() => {
-    const fetchData = async () => {
-      if (!scope.project_id || !scope.environment_id) return;
+    if (authLoading) return;
+    async function fetchData() {
       try {
-        setLoading(true);
-        const { data: graphData, error: fetchError } = await fetchGraphData(
+        if (!scope.project_id || !scope.environment_id) {
+          setError('Select a project and environment before generating a graph.');
+          return;
+        }
+        const { data, error: fetchError } = await fetchGraphData(
           scope.project_id,
           scope.environment_id,
         );
         if (fetchError) {
-          setError('Failed to fetch data. Check network or auth token.');
-          setLoading(false);
-          return;
-        }
-        if (!graphData || graphData.nodes.length === 0) {
+          setError(fetchError);
+        } else if (!data || data.nodes.length === 0) {
           setNoData(true);
-          setLoading(false);
-          return;
+        } else {
+          await saveHTMLGraph(data);
         }
-        saveHTMLGraph(graphData);
-        setLoading(false);
-      } catch (error_) {
-        console.error('Error fetching graph data:', error_);
-        setError('Failed to fetch data. Check network or auth token.');
+      } catch {
+        setError('Could not save permit-graph.html. Check directory permissions and retry.');
+      } finally {
         setLoading(false);
       }
-    };
+    }
+    void fetchData();
+  }, [scope.project_id, scope.environment_id, fetchGraphData, authLoading]);
 
-    fetchData();
-  }, [scope.project_id, scope.environment_id, fetchGraphData]);
+  useEffect(() => {
+    if (authError || error) process.exitCode = 1;
+  }, [authError, error]);
 
-  // Render loading, error, or no data states.
   if (authLoading || loading) {
     return (
       <Text>
