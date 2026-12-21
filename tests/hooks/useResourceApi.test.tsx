@@ -4,12 +4,6 @@ import { Text } from 'ink';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useResourcesApi } from '#src/hooks/useResourcesApi.js';
 
-// Simple delay function
-const delay = ms =>
-  new Promise(resolve => {
-    setTimeout(resolve, ms);
-  });
-
 // Create mock functions at module level so they're accessible throughout tests
 const mockGetFn = vi.fn();
 const mockPostFn = vi.fn();
@@ -95,11 +89,9 @@ describe('useResourceApi', () => {
 
     const { lastFrame } = render(<TestComponent operation="getExisting" />);
 
-    await delay(50);
-
+    await vi.waitFor(() => expect(lastFrame()).toContain('Result: users,posts'));
     expect(lastFrame()).toContain('Status: idle');
     expect(lastFrame()).toContain('Error: none');
-    expect(lastFrame()).toContain('Result: users,posts');
     expect(mockGetFn).toHaveBeenCalledWith(
       '/v2/schema/{proj_id}/{env_id}/resources',
       undefined,
@@ -117,9 +109,7 @@ describe('useResourceApi', () => {
 
     const { lastFrame } = render(<TestComponent operation="getExisting" />);
 
-    await delay(50);
-
-    expect(lastFrame()).toContain('Error: API error');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Error: API error'));
   });
 
   it('should create new resources with POST', async () => {
@@ -138,11 +128,9 @@ describe('useResourceApi', () => {
     const resource = { key: 'test', name: 'Test', actions: {} };
     const { lastFrame } = render(<TestComponent operation="createBulk" resources={[resource]} />);
 
-    await delay(50);
-
+    await vi.waitFor(() => expect(lastFrame()).toContain('Result: completed'));
     expect(lastFrame()).toContain('Status: done');
     expect(lastFrame()).toContain('Error: none');
-    expect(lastFrame()).toContain('Result: completed');
     expect(mockPostFn).toHaveBeenCalledWith(
       '/v2/schema/{proj_id}/{env_id}/resources',
       undefined,
@@ -168,9 +156,7 @@ describe('useResourceApi', () => {
     const resource = { key: 'existing', name: 'Updated Name', actions: {} };
     const { lastFrame } = render(<TestComponent operation="createBulk" resources={[resource]} />);
 
-    await delay(50);
-
-    expect(lastFrame()).toContain('Status: done');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Status: done'));
     expect(mockPatchFn).toHaveBeenCalledWith(
       '/v2/schema/{proj_id}/{env_id}/resources/{resource_id}',
       { resource_id: 'existing' },
@@ -199,9 +185,7 @@ describe('useResourceApi', () => {
 
     const { lastFrame } = render(<TestComponent operation="createBulk" resources={resources} />);
 
-    await delay(100);
-
-    expect(lastFrame()).toContain('Status: done');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Status: done'));
 
     expect(mockPostFn).toHaveBeenCalledWith('/v2/schema/{proj_id}/{env_id}/resources', undefined, {
       key: 'new',
@@ -227,9 +211,7 @@ describe('useResourceApi', () => {
 
     const { lastFrame } = render(<TestComponent operation="createBulk" />);
 
-    await delay(50);
-
-    expect(lastFrame()).toContain('Status: error');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Status: error'));
     expect(lastFrame()).toContain('Error: POST error');
   });
 
@@ -246,9 +228,7 @@ describe('useResourceApi', () => {
     const resource = { key: 'existing', name: 'Test', actions: {} };
     const { lastFrame } = render(<TestComponent operation="createBulk" resources={[resource]} />);
 
-    await delay(50);
-
-    expect(lastFrame()).toContain('Status: error');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Status: error'));
     expect(lastFrame()).toContain('Error: PATCH error');
   });
 
@@ -261,8 +241,6 @@ describe('useResourceApi', () => {
 
     const { lastFrame } = render(<TestComponent operation="getExisting" />);
 
-    await delay(50);
-
-    expect(lastFrame()).toContain('Error: Invalid resource data format');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Error: Invalid resource data format'));
   });
 });

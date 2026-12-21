@@ -1,4 +1,4 @@
-import { setImmediate } from 'node:timers/promises';
+import { writeInput } from '#tests/utils/writeInput.js';
 import { stripVTControlCharacters } from 'node:util';
 import type { render } from 'ink-testing-library';
 import { expect, vi } from 'vitest';
@@ -15,9 +15,7 @@ export async function selectNext(
       .filter(line => /^\S +/u.test(line))
       .map(line => line.replace(/^\S +/u, ''));
   await vi.waitFor(() => expect(selection()).toContain(current));
-  await setImmediate();
-  stdin.write('\u001B[B');
+  await writeInput(stdin, '\u001B[B');
   await vi.waitFor(() => expect(selection()).toContain(next));
-  await setImmediate();
-  stdin.write('\r');
+  await writeInput(stdin, '\r');
 }

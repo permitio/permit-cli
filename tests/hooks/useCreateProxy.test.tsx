@@ -1,9 +1,8 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import { Text } from 'ink';
 import type { MockInstance } from 'vitest';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import delay from 'delay';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useCreateProxy } from '#src/hooks/useCreateProxy.js';
 import { validateProxyConfig } from '#src/utils/api/proxy/createutils.js';
@@ -41,6 +40,8 @@ function createTestComponent(_projectId?: string, _environmentId?: string, _apiK
 }
 
 describe('useCreateProxy', () => {
+  afterEach(cleanup);
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockPost.mockReset();
@@ -59,10 +60,8 @@ describe('useCreateProxy', () => {
     const { TestComponent, getHook } = createTestComponent(undefined, 'env');
     render(<TestComponent />);
     await getHook().createProxy({ key: 'k', mapping_rules: [] });
-    await delay(50);
-    const hook = getHook();
-    expect(hook.status).toBe('error');
-    expect(hook.errorMessage).toMatch(/Cannot read properties of undefined/u);
+    await vi.waitFor(() => expect(getHook().status).toBe('error'));
+    expect(getHook().errorMessage).toMatch(/Cannot read properties of undefined/u);
   });
 
   it('handles validation util throwing', async () => {
@@ -72,10 +71,8 @@ describe('useCreateProxy', () => {
     const { TestComponent, getHook } = createTestComponent('p', 'e');
     render(<TestComponent />);
     await getHook().createProxy({ key: 'k', mapping_rules: [] });
-    await delay(50);
-    const hook = getHook();
-    expect(hook.status).toBe('error');
-    expect(hook.errorMessage).toBe('Bad payload');
+    await vi.waitFor(() => expect(getHook().status).toBe('error'));
+    expect(getHook().errorMessage).toBe('Bad payload');
   });
 
   it('successfully creates a proxy (2xx)', async () => {
@@ -84,12 +81,9 @@ describe('useCreateProxy', () => {
     const rendered = render(<TestComponent />);
 
     await getHook().createProxy({ key: 'k', mapping_rules: [] });
-    await delay(50);
-
     expect(mockPost).toHaveBeenCalled();
-    const hook = getHook();
-    expect(hook.status).toBe('done');
-    expect(hook.errorMessage).toBeNull();
+    await vi.waitFor(() => expect(getHook().status).toBe('done'));
+    expect(getHook().errorMessage).toBeNull();
 
     rendered.rerender(<TestComponent />);
     expect(rendered.lastFrame()).toContain('Status: done');
@@ -104,11 +98,8 @@ describe('useCreateProxy', () => {
     render(<TestComponent />);
 
     await getHook().createProxy({ key: 'k', mapping_rules: [] });
-    await delay(50);
-
-    const hook = getHook();
-    expect(hook.status).toBe('error');
-    expect(hook.errorMessage).toBe('Invalid schema');
+    await vi.waitFor(() => expect(getHook().status).toBe('error'));
+    expect(getHook().errorMessage).toBe('Invalid schema');
   });
 
   it('handles unexpected status codes', async () => {
@@ -120,11 +111,8 @@ describe('useCreateProxy', () => {
     render(<TestComponent />);
 
     await getHook().createProxy({ key: 'k', mapping_rules: [] });
-    await delay(50);
-
-    const hook = getHook();
-    expect(hook.status).toBe('error');
-    expect(hook.errorMessage).toContain('Unexpected API status code: 400: {"foo":"bar"}');
+    await vi.waitFor(() => expect(getHook().status).toBe('error'));
+    expect(getHook().errorMessage).toContain('Unexpected API status code: 400: {"foo":"bar"}');
   });
 
   it('catches thrown Error instances', async () => {
@@ -135,11 +123,8 @@ describe('useCreateProxy', () => {
     render(<TestComponent />);
 
     await getHook().createProxy({ key: 'k', mapping_rules: [] });
-    await delay(50);
-
-    const hook = getHook();
-    expect(hook.status).toBe('error');
-    expect(hook.errorMessage).toBe('Network fail');
+    await vi.waitFor(() => expect(getHook().status).toBe('error'));
+    expect(getHook().errorMessage).toBe('Network fail');
   });
 
   it('catches non-Error throws', async () => {
@@ -151,11 +136,8 @@ describe('useCreateProxy', () => {
     render(<TestComponent />);
 
     await getHook().createProxy({ key: 'k', mapping_rules: [] });
-    await delay(50);
-
-    const hook = getHook();
-    expect(hook.status).toBe('error');
-    expect(hook.errorMessage).toBe('String error');
+    await vi.waitFor(() => expect(getHook().status).toBe('error'));
+    expect(getHook().errorMessage).toBe('String error');
   });
 
   it('uses authenticated client regardless of apiKey', async () => {
@@ -164,8 +146,6 @@ describe('useCreateProxy', () => {
     render(<TestComponent />);
 
     await getHook().createProxy({ key: 'k', mapping_rules: [] });
-    await delay(50);
-
     expect(mockAuthClient).toHaveBeenCalled();
     expect(mockUnAuthClient).not.toHaveBeenCalled();
   });
@@ -182,13 +162,9 @@ describe('useCreateProxy', () => {
     const view = render(<TestComponent />);
 
     getHook().setStatus('input');
-    await delay(20);
-    view.rerender(<TestComponent />);
-    expect(view.lastFrame()).toContain('Status: input');
+    await vi.waitFor(() => expect(view.lastFrame()).toContain('Status: input'));
 
     getHook().setErrorMessage('Oops');
-    await delay(20);
-    view.rerender(<TestComponent />);
-    expect(view.lastFrame()).toContain('Error: Oops');
+    await vi.waitFor(() => expect(view.lastFrame()).toContain('Error: Oops'));
   });
 });

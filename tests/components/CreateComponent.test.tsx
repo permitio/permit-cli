@@ -1,11 +1,11 @@
 import React from 'react';
-import type { RenderResult } from 'ink-testing-library';
-import { render } from 'ink-testing-library';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import CreateComponent from '#src/components/env/CreateEnvComponent';
-import * as useAuth from '#src/components/AuthProvider';
-import * as useProjectAPI from '#src/hooks/useProjectAPI';
-import * as useEnvironmentApi from '#src/hooks/useEnvironmentApi';
+import { writeInput } from '#tests/utils/writeInput.js';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import CreateComponent from '#src/components/env/CreateEnvComponent.js';
+import * as useAuth from '#src/components/AuthProvider.js';
+import * as useProjectAPI from '#src/hooks/useProjectAPI.js';
+import * as useEnvironmentApi from '#src/hooks/useEnvironmentApi.js';
 
 // Mock the hooks
 vi.mock('#src/components/AuthProvider', () => ({
@@ -22,31 +22,26 @@ vi.mock('#src/components/Spinner.js', () => ({
   default: () => 'Loading...',
 }));
 
-// Prevent process.exit from terminating tests
-vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
-
-// Helper function to wait for component updates
-const sleep = (ms: number) =>
-  new Promise(resolve => {
-    setTimeout(resolve, ms);
-  });
-
-// Type-guard for TextInput onSubmit event
-const simulateEnterKeyPress = async (instance: RenderResult) => {
-  const { stdin } = instance;
-  stdin.write('\r'); // Write carriage return (Enter key)
-  await sleep(50); // Wait for the component to update
-};
-
-// Helper to fill out a form by stepping through fields
-const fillOutForm = async (instance: RenderResult, values: string[]) => {
-  for (const value of values) {
-    instance.stdin.write(value);
-    await sleep(50);
-    await simulateEnterKeyPress(instance);
-    await sleep(50);
+async function answer(view: ReturnType<typeof render>, prompt: string, value = '') {
+  await vi.waitFor(() => expect(view.lastFrame()).toContain(prompt));
+  if (value) {
+    await writeInput(view.stdin, value);
+    await vi.waitFor(() => expect(view.lastFrame()).toContain(value));
   }
-};
+  await writeInput(view.stdin, '\r');
+}
+
+async function fillOutForm(
+  view: ReturnType<typeof render>,
+  { description = '', branch = '', jwks = '', settings = '' } = {},
+) {
+  await answer(view, 'Enter environment name:', 'Test Environment');
+  await answer(view, 'test_environment');
+  await answer(view, 'Enter environment description', description);
+  await answer(view, 'Enter custom branch name', branch);
+  await answer(view, 'Enter JWKS JSON', jwks);
+  await answer(view, 'Enter environment settings JSON', settings);
+}
 
 describe('CreateComponent', () => {
   const mockEnvironmentApi = {
@@ -62,6 +57,8 @@ describe('CreateComponent', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
     // By default, useAuth returns a valid scope.
     vi.mocked(useAuth.useAuth).mockReturnValue({
       authToken: 'test-token',
@@ -73,6 +70,13 @@ describe('CreateComponent', () => {
       getProjects: vi.fn(),
     });
     vi.mocked(useEnvironmentApi.useEnvironmentApi).mockReturnValue(mockEnvironmentApi);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('shows loading state initially (name input prompt since no loading branch exists)', () => {
@@ -92,8 +96,7 @@ describe('CreateComponent', () => {
       loading: false,
     });
     const { lastFrame } = render(<CreateComponent />);
-    await sleep(100);
-    expect(lastFrame()).toContain('Enter environment name:');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Enter environment name:'));
   });
 
   it('handles failure to find project', async () => {
@@ -103,8 +106,7 @@ describe('CreateComponent', () => {
       loading: false,
     });
     const { lastFrame } = render(<CreateComponent />);
-    await sleep(100);
-    expect(lastFrame()).toContain('Enter environment name:');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Enter environment name:'));
   });
 
   it('handles missing auth token', async () => {
@@ -114,8 +116,7 @@ describe('CreateComponent', () => {
       loading: false,
     });
     const { lastFrame } = render(<CreateComponent />);
-    await sleep(100);
-    expect(lastFrame()).toContain('Enter environment name:');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Enter environment name:'));
   });
 
   it('skips project selection when project_id is provided in scope', async () => {
@@ -125,8 +126,7 @@ describe('CreateComponent', () => {
       loading: false,
     });
     const { lastFrame } = render(<CreateComponent />);
-    await sleep(100);
-    expect(lastFrame()).toContain('Enter environment name:');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Enter environment name:'));
   });
 
   it('goes directly to creating when all parameters are provided', async () => {
@@ -151,34 +151,23 @@ describe('CreateComponent', () => {
         settings="{}"
       />,
     );
-    await sleep(300);
-    expect(mockCreateEnvironment).toHaveBeenCalled();
-    await sleep(300);
-    expect(lastFrame()).toContain('Environment created successfully');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Environment created successfully'));
+    expect(mockCreateEnvironment).toHaveBeenCalledOnce();
   });
 
   it('validates required fields during submission', async () => {
     const instance = render(<CreateComponent name="" />);
-    await sleep(100);
-    // Try to submit with empty name field
-    await simulateEnterKeyPress(instance);
-    await sleep(50);
+    await answer(instance, 'Enter environment name:');
+    await vi.waitFor(() => expect(instance.lastFrame()).toContain('name is required'));
     expect(instance.lastFrame()).toContain('Enter environment name:');
+    expect(mockEnvironmentApi.createEnvironment).not.toHaveBeenCalled();
   });
 
   it('auto-populates key based on name when moving to key field', async () => {
     const instance = render(<CreateComponent />);
-    await sleep(100);
-
-    // Enter name
-    instance.stdin.write('Test Environment');
-    await sleep(50);
-    await simulateEnterKeyPress(instance);
-    await sleep(50);
-
-    // Now at key field - should auto-suggest a key
+    await answer(instance, 'Enter environment name:', 'Test Environment');
+    await vi.waitFor(() => expect(instance.lastFrame()).toContain('test_environment'));
     expect(instance.lastFrame()).toContain('Enter environment key');
-    expect(instance.lastFrame()).toContain('test_environment'); // Auto-derived key
   });
 
   it('allows user to navigate through form fields', async () => {
@@ -197,53 +186,21 @@ describe('CreateComponent', () => {
     });
 
     const instance = render(<CreateComponent />);
-    await sleep(100);
-
-    // Type in name field
-    instance.stdin.write('Test Environment');
-    await sleep(100);
-    await simulateEnterKeyPress(instance);
-    await sleep(100);
-
-    instance.stdin.write('test_env');
-    await sleep(100);
-    await simulateEnterKeyPress(instance);
-    await sleep(100);
-
-    // Type in description field
-    instance.stdin.write('Description Text');
-    await sleep(100);
-    await simulateEnterKeyPress(instance);
-    await sleep(100);
-
-    // Type in branch name field
-    instance.stdin.write('main-branch');
-    await sleep(100);
-    await simulateEnterKeyPress(instance);
-    await sleep(100);
-
-    // Skip JWKS field (empty)
-    await simulateEnterKeyPress(instance);
-    await sleep(100);
-
-    // Skip settings field (empty) - this should trigger form submission
-    await simulateEnterKeyPress(instance);
-    await sleep(500);
-
+    await fillOutForm(instance, { description: 'Description Text', branch: 'main-branch' });
+    await vi.waitFor(() =>
+      expect(instance.lastFrame()).toContain('Environment created successfully'),
+    );
     expect(mockCreateEnvironment).toHaveBeenCalledWith(
       'project1',
       undefined,
       null,
       expect.objectContaining({
         name: 'Test Environment',
+        key: 'test_environment',
         description: 'Description Text',
         custom_branch_name: 'main-branch',
       }),
     );
-
-    // Verify that key contains our input, but don't require exact match
-    const callArgs = mockCreateEnvironment.mock.calls[0][3];
-    expect(callArgs.key).toContain('test_env');
   });
 
   it('handles invalid JWKS JSON input', async () => {
@@ -262,66 +219,16 @@ describe('CreateComponent', () => {
     });
 
     const instance = render(<CreateComponent />);
-    await sleep(100);
-
-    // Fill out form fields one by one
-    instance.stdin.write('Test Environment');
-    await sleep(50);
-    await simulateEnterKeyPress(instance);
-    await sleep(50);
-
-    instance.stdin.write('test_env');
-    await sleep(50);
-    await simulateEnterKeyPress(instance);
-    await sleep(50);
-
-    instance.stdin.write('Description Text');
-    await sleep(50);
-    await simulateEnterKeyPress(instance);
-    await sleep(50);
-
-    instance.stdin.write('main-branch');
-    await sleep(50);
-    await simulateEnterKeyPress(instance);
-    await sleep(50);
-
-    // Enter invalid JSON for JWKS - need explicit invalid format
-    instance.stdin.write('{');
-    await sleep(50);
-    await simulateEnterKeyPress(instance);
-
-    // Check for error
-    await sleep(150);
-
-    instance.stdin.write('{}');
-    await sleep(50);
-    await simulateEnterKeyPress(instance);
-    await sleep(300);
-
-    // We expect an error message about the invalid JSON
-    expect(instance.lastFrame()).toContain('Error:');
-    expect(instance.lastFrame()).toContain('JSON');
-
-    // And the form should not have been submitted
+    await fillOutForm(instance, { jwks: '{', settings: '{}' });
+    await vi.waitFor(() => expect(instance.lastFrame()).toContain('Invalid JWKS JSON'));
     expect(mockCreateEnvironment).not.toHaveBeenCalled();
   });
 
   it('handles invalid settings JSON input', async () => {
     const instance = render(<CreateComponent />);
-    await sleep(100);
-
-    // Fill out form up to settings field with invalid JSON
-    await fillOutForm(instance, [
-      'Test Environment',
-      'test_env',
-      'Description Text',
-      'main-branch',
-      '{}', // Valid JWKS
-      '{invalid json}', // Invalid JSON for settings
-    ]);
-
-    await sleep(50);
-    expect(instance.lastFrame()).toContain('Invalid settings JSON');
+    await fillOutForm(instance, { jwks: '{}', settings: '{invalid json}' });
+    await vi.waitFor(() => expect(instance.lastFrame()).toContain('Invalid settings JSON'));
+    expect(mockEnvironmentApi.createEnvironment).not.toHaveBeenCalled();
   });
 
   it('handles errors during environment creation', async () => {
@@ -346,8 +253,7 @@ describe('CreateComponent', () => {
         settings="{}"
       />,
     );
-    await sleep(300);
-    expect(lastFrame()).toContain('Error');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Error'));
     expect(lastFrame()).toContain('Creation error');
   });
 
@@ -370,8 +276,7 @@ describe('CreateComponent', () => {
         settings="{}"
       />,
     );
-    await sleep(300);
-    expect(lastFrame()).toContain('Error');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Error'));
     expect(lastFrame()).toContain('Network error');
   });
 
@@ -397,8 +302,7 @@ describe('CreateComponent', () => {
         settings="{}"
       />,
     );
-    await sleep(300);
-    expect(lastFrame()).toContain('Environment created successfully');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Environment created successfully'));
     expect(lastFrame()).toContain('new-env-id');
     expect(lastFrame()).toContain('Test Environment');
   });
@@ -419,49 +323,14 @@ describe('CreateComponent', () => {
     });
 
     const instance = render(<CreateComponent />);
-    await sleep(100);
-
-    // Enter name field
-    instance.stdin.write('Test Environment');
-    await sleep(50);
-    await simulateEnterKeyPress(instance);
-    await sleep(50);
-
-    // Enter key field
-    instance.stdin.write('test_env');
-    await sleep(50);
-    await simulateEnterKeyPress(instance);
-    await sleep(50);
-
-    // Skip description field (empty)
-    await simulateEnterKeyPress(instance);
-    await sleep(50);
-
-    // Skip custom branch name field (empty)
-    await simulateEnterKeyPress(instance);
-    await sleep(50);
-
-    // Skip JWKS field (empty)
-    await simulateEnterKeyPress(instance);
-    await sleep(50);
-
-    // Skip settings field (empty) - this should trigger form submission
-    await simulateEnterKeyPress(instance);
-    await sleep(500);
-
-    // Verify call was made with required fields
-    expect(mockCreateEnvironment).toHaveBeenCalled();
-
-    // Verify specific fields separately
-    const callArgs = mockCreateEnvironment.mock.calls[0][3];
-    expect(callArgs.name).toBe('Test Environment');
-    expect(callArgs.key).toContain('test_env');
-
-    // Check optional fields weren't included
-    expect(callArgs.description).toBeUndefined();
-    expect(callArgs.custom_branch_name).toBeUndefined();
-    expect(callArgs.jwks).toBeUndefined();
-    expect(callArgs.settings).toBeUndefined();
+    await fillOutForm(instance);
+    await vi.waitFor(() =>
+      expect(instance.lastFrame()).toContain('Environment created successfully'),
+    );
+    expect(mockCreateEnvironment).toHaveBeenCalledExactlyOnceWith('project1', undefined, null, {
+      name: 'Test Environment',
+      key: 'test_environment',
+    });
   });
 
   it('shows error when missing project ID but required for API call', async () => {
@@ -482,7 +351,6 @@ describe('CreateComponent', () => {
       />,
     );
 
-    await sleep(300);
-    expect(instance.lastFrame()).toContain('Project ID is missing');
+    await vi.waitFor(() => expect(instance.lastFrame()).toContain('Project ID is missing'));
   });
 });

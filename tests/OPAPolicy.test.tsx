@@ -1,4 +1,4 @@
-import { setImmediate } from 'node:timers/promises';
+import { writeInput } from '#tests/utils/writeInput.js';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'ink-testing-library';
@@ -95,8 +95,7 @@ describe('OPA Policy Command', () => {
       <Policy options={{ serverUrl: 'http://localhost:8181' }} />,
     );
     await vi.waitFor(() => expect(lastFrame()).toContain('Showing 3 of 3 policies:'));
-    await setImmediate();
-    stdin.write(query);
+    await writeInput(stdin, query);
     await vi.waitFor(() => expect(lastFrame()).toContain(`Showing ${count} of 3 policies:`));
     expect(lastFrame()).not.toContain('users');
     if (count) {

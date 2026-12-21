@@ -1,10 +1,9 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from 'ink-testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Clone, { options } from '#src/commands/gitops/env/clone';
 
 import { Text } from 'ink';
-import delay from 'delay';
 
 // Mock the components
 vi.mock('#src/components/AuthProvider', () => ({
@@ -26,6 +25,8 @@ vi.mock('#src/components/gitops/CloneComponent', () => ({
 }));
 
 describe('Clone Command', () => {
+  afterEach(cleanup);
+
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -46,7 +47,7 @@ describe('Clone Command', () => {
       expect(lastFrame()).toContain('dryRun=false');
     });
 
-    it('renders with all options provided', async () => {
+    it('renders with all options provided', () => {
       const props = {
         options: {
           apiKey: 'test-key',
@@ -56,7 +57,6 @@ describe('Clone Command', () => {
       };
 
       const { lastFrame } = render(<Clone {...props} />);
-      await delay(50);
 
       // Check rendered output
       expect(lastFrame()).toContain('AuthProvider scope=project ');

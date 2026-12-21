@@ -1,10 +1,9 @@
 import React from 'react';
-import { render } from 'ink-testing-library';
+import { cleanup, render } from 'ink-testing-library';
 import { Text } from 'ink';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSyncUser } from '#src/hooks/useSyncUser.js';
 import { validate } from '#src/utils/api/user/utils.js';
-import delay from 'delay';
 
 // Create mock API clients
 const mockPut = vi.fn();
@@ -43,6 +42,8 @@ const createTestComponent = (projectId = 'project123', envId = 'env123', apiKey?
 };
 
 describe('useSyncUser', () => {
+  afterEach(cleanup);
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockPut.mockReset();
@@ -75,10 +76,8 @@ describe('useSyncUser', () => {
       email: 'test@example.com',
     });
 
-    await delay(200);
-
     expect(mockPut).toHaveBeenCalled();
-    expect(getHookValues().status).toBe('done');
+    await vi.waitFor(() => expect(getHookValues().status).toBe('done'));
     expect(getHookValues().errorMessage).toBe(null);
 
     rendered.rerender(React.createElement(TestComponent, null));
@@ -93,9 +92,7 @@ describe('useSyncUser', () => {
     const rendered = render(React.createElement(TestComponent, null));
 
     await getHookValues().syncUser('user123', { key: 'user123' });
-    await delay(200);
-
-    expect(getHookValues().status).toBe('error');
+    await vi.waitFor(() => expect(getHookValues().status).toBe('error'));
     expect(getHookValues().errorMessage).toContain('Invalid user ID');
 
     rendered.rerender(React.createElement(TestComponent, null));
@@ -112,9 +109,7 @@ describe('useSyncUser', () => {
     const rendered = render(React.createElement(TestComponent, null));
 
     await getHookValues().syncUser('user123', { key: 'user123' });
-    await delay(200);
-
-    expect(getHookValues().status).toBe('error');
+    await vi.waitFor(() => expect(getHookValues().status).toBe('error'));
     expect(getHookValues().errorMessage).toContain('Validation Error: Email must be valid');
 
     rendered.rerender(React.createElement(TestComponent, null));
@@ -131,9 +126,7 @@ describe('useSyncUser', () => {
     render(React.createElement(TestComponent, null));
 
     await getHookValues().syncUser('user123', { key: 'user123' });
-    await delay(200);
-
-    expect(getHookValues().status).toBe('error');
+    await vi.waitFor(() => expect(getHookValues().status).toBe('error'));
     expect(getHookValues().errorMessage).toContain('[{"foo":"bar"}]');
   });
 
@@ -147,9 +140,7 @@ describe('useSyncUser', () => {
     const rendered = render(React.createElement(TestComponent, null));
 
     await getHookValues().syncUser('user123', { key: 'user123' });
-    await delay(200);
-
-    expect(getHookValues().status).toBe('error');
+    await vi.waitFor(() => expect(getHookValues().status).toBe('error'));
     expect(getHookValues().errorMessage).toBe('Bad Request');
 
     rendered.rerender(React.createElement(TestComponent, null));
@@ -166,9 +157,7 @@ describe('useSyncUser', () => {
     render(React.createElement(TestComponent, null));
 
     await getHookValues().syncUser('user123', { key: 'user123' });
-    await delay(200);
-
-    expect(getHookValues().status).toBe('error');
+    await vi.waitFor(() => expect(getHookValues().status).toBe('error'));
     expect(getHookValues().errorMessage).toContain('API Error: {"foo":"bar"}');
   });
 
@@ -182,9 +171,7 @@ describe('useSyncUser', () => {
     render(React.createElement(TestComponent, null));
 
     await getHookValues().syncUser('user123', { key: 'user123' });
-    await delay(200);
-
-    expect(getHookValues().status).toBe('error');
+    await vi.waitFor(() => expect(getHookValues().status).toBe('error'));
     expect(getHookValues().errorMessage).toContain('Unexpected status code 418');
   });
 
@@ -198,9 +185,7 @@ describe('useSyncUser', () => {
     render(React.createElement(TestComponent, null));
 
     await getHookValues().syncUser('user123', { key: 'user123' });
-    await delay(200);
-
-    expect(getHookValues().status).toBe('error');
+    await vi.waitFor(() => expect(getHookValues().status).toBe('error'));
     expect(getHookValues().errorMessage).toBe('Nested error message');
   });
 
@@ -213,9 +198,7 @@ describe('useSyncUser', () => {
     render(React.createElement(TestComponent, null));
 
     await getHookValues().syncUser('user123', { key: 'user123' });
-    await delay(200);
-
-    expect(getHookValues().status).toBe('error');
+    await vi.waitFor(() => expect(getHookValues().status).toBe('error'));
     expect(getHookValues().errorMessage).toBe('Error instance message');
   });
 
@@ -229,9 +212,7 @@ describe('useSyncUser', () => {
     render(React.createElement(TestComponent, null));
 
     await getHookValues().syncUser('user123', { key: 'user123' });
-    await delay(200);
-
-    expect(getHookValues().status).toBe('error');
+    await vi.waitFor(() => expect(getHookValues().status).toBe('error'));
     expect(getHookValues().errorMessage).toBe('String error');
   });
 
@@ -245,8 +226,6 @@ describe('useSyncUser', () => {
     render(React.createElement(TestComponent, null));
 
     await getHookValues().syncUser('user123', { key: 'user123' });
-    await delay(200);
-
     expect(mockAuthClient).toHaveBeenCalled();
     expect(mockUnAuthClient).not.toHaveBeenCalled();
   });
@@ -265,8 +244,6 @@ describe('useSyncUser', () => {
     render(React.createElement(TestComponent, null));
 
     await getHookValues().syncUser('user123', { key: 'user123' });
-    await delay(200);
-
     expect(mockUnAuthClient).toHaveBeenCalledWith('api-key-123');
     expect(mockAuthClient).not.toHaveBeenCalled();
   });
@@ -297,10 +274,7 @@ describe('useSyncUser', () => {
     const rendered = render(React.createElement(TestComponent, null));
 
     getHookValues().setStatus('input');
-    await delay(50);
-
-    rendered.rerender(React.createElement(TestComponent, null));
-    expect(rendered.lastFrame()).toContain('Status: input');
+    await vi.waitFor(() => expect(rendered.lastFrame()).toContain('Status: input'));
   });
 
   it('should allow direct state management with setErrorMessage', async () => {
@@ -308,9 +282,6 @@ describe('useSyncUser', () => {
     const rendered = render(React.createElement(TestComponent, null));
 
     getHookValues().setErrorMessage('Custom error');
-    await delay(50);
-
-    rendered.rerender(React.createElement(TestComponent, null));
-    expect(rendered.lastFrame()).toContain('Error: Custom error');
+    await vi.waitFor(() => expect(rendered.lastFrame()).toContain('Error: Custom error'));
   });
 });

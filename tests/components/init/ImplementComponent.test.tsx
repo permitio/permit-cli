@@ -1,4 +1,4 @@
-import { setImmediate } from 'node:timers/promises';
+import { writeInput } from '#tests/utils/writeInput.js';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'ink-testing-library';
@@ -31,16 +31,14 @@ describe('Implementation examples', () => {
       />,
     );
     expect(lastFrame()).toContain('Select a Language');
-    await vi.waitFor(() => expect(stdin.listenerCount('readable')).toBeGreaterThan(0));
     for (const [label] of languages.slice(1)) {
       if (lastFrame()?.includes(`❯ ${language}`)) break;
-      stdin.write('\u001B[B');
+      await writeInput(stdin, '\u001B[B');
       await vi.waitFor(() => {
         expect(lastFrame()).toContain(`❯ ${label}`);
       });
-      await setImmediate();
     }
-    stdin.write('\r');
+    await writeInput(stdin, '\r');
     await vi.waitFor(() => expect(lastFrame()).toContain('Implementation Example ('));
     expect(onError).not.toHaveBeenCalled();
     expect(lastFrame()).toContain(filename);

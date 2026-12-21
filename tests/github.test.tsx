@@ -1,4 +1,4 @@
-import { setImmediate } from 'node:timers/promises';
+import { writeInput } from '#tests/utils/writeInput.js';
 import { selectNext } from '#tests/utils/selectNext.js';
 import React from 'react';
 import { cleanup, render } from 'ink-testing-library';
@@ -97,12 +97,11 @@ async function submitInput(
   lastFrame: ReturnType<typeof render>['lastFrame'],
   value: string,
 ) {
-  await setImmediate();
   if (value) {
-    stdin.write(value);
+    await writeInput(stdin, value);
     await vi.waitFor(() => expect(lastFrame()).toContain(value));
   }
-  stdin.write(enter);
+  await writeInput(stdin, enter);
 }
 
 describe('RepositoryKey  Component', () => {

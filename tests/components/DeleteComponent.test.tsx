@@ -1,3 +1,4 @@
+import { writeInput } from '#tests/utils/writeInput.js';
 import React from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -52,9 +53,9 @@ describe('environment deletion', () => {
     const { lastFrame, stdin } = remove('test');
     await vi.waitFor(() => expect(lastFrame()).toContain('Sandbox (test)'));
     expect(requests).toEqual([`GET ${path}/test`]);
-    stdin.write('delete');
+    await writeInput(stdin, 'delete');
     await vi.waitFor(() => expect(lastFrame()).toContain('\ndelete'));
-    stdin.write('\r');
+    await writeInput(stdin, '\r');
     await vi.waitFor(() => expect(lastFrame()).toContain('Environment successfully deleted'));
     expect(requests).toEqual([`GET ${path}/test`, `DELETE ${path}/env2`]);
   });
@@ -62,7 +63,7 @@ describe('environment deletion', () => {
   it('cancels without deleting if the user does not confirm', async () => {
     const { lastFrame, stdin } = remove('env2');
     await vi.waitFor(() => expect(lastFrame()).toContain('Sandbox (test)'));
-    stdin.write('\r');
+    await writeInput(stdin, '\r');
     await vi.waitFor(() => expect(lastFrame()).toContain('Deletion cancelled'));
     expect(requests).toEqual([`GET ${path}/env2`]);
     await vi.advanceTimersByTimeAsync(500);
@@ -99,7 +100,7 @@ describe('environment deletion', () => {
     const { lastFrame, stdin } = remove(undefined, true);
     await vi.waitFor(() => expect(lastFrame()).toContain('Sandbox (test)'));
     expect(requests).toEqual([`GET ${path}`]);
-    stdin.write('2');
+    await writeInput(stdin, '2');
     await vi.waitFor(() => expect(lastFrame()).toContain('Environment successfully deleted'));
     expect(requests).toEqual([`GET ${path}`, `DELETE ${path}/env2`]);
   });

@@ -1,4 +1,4 @@
-import { setImmediate } from 'node:timers/promises';
+import { writeInput } from '#tests/utils/writeInput.js';
 import React from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,16 +34,13 @@ describe('PolicyStepComponent', () => {
       <PolicyStepComponent onComplete={mockOnComplete} onError={mockOnError} />,
     );
     await vi.waitFor(() => expect(lastFrame()).toMatch(/❯ +Create a simple policy/u));
-    await setImmediate();
     if (template) {
-      stdin.write('\u001B[B');
+      await writeInput(stdin, '\u001B[B');
       await vi.waitFor(() => expect(lastFrame()).toMatch(/❯ +Apply a bundled template/u));
-      await setImmediate();
     }
-    stdin.write('\r');
+    await writeInput(stdin, '\r');
     const name = template ? 'TemplateComponent' : 'SimpleComponent';
     await vi.waitFor(() => expect(lastFrame()).toContain(name));
-    await setImmediate();
     return stdin;
   }
 
@@ -64,14 +61,14 @@ describe('PolicyStepComponent', () => {
 
   it('calls onError when the template wizard reports an error', async () => {
     const stdin = await chooseWizard(true);
-    stdin.write('\r');
+    await writeInput(stdin, '\r');
     await vi.waitFor(() => expect(mockOnError).toHaveBeenCalledWith('Manual error triggered'));
     expect(mockOnComplete).not.toHaveBeenCalled();
   });
 
   it('calls onComplete with the action and resource from the simple wizard', async () => {
     const stdin = await chooseWizard(false);
-    stdin.write('\r');
+    await writeInput(stdin, '\r');
     await vi.waitFor(() => expect(mockOnComplete).toHaveBeenCalledWith('create', 'resource-id'));
     expect(mockOnError).not.toHaveBeenCalled();
   });

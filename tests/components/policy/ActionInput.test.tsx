@@ -22,6 +22,7 @@ describe('ActionInput', () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it('renders with placeholder and resources', () => {
@@ -54,11 +55,7 @@ describe('ActionInput', () => {
       <ActionInput onComplete={mockOnComplete} availableResources={availableResources} />,
     );
     globalThis.textInputHandlers.onSubmit('create, 123bad');
-    // Wait for the component to update
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    expect(lastFrame()).toContain('Invalid action keys: 123bad');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Invalid action keys: 123bad'));
     expect(mockOnComplete).not.toHaveBeenCalled();
   });
 
@@ -88,10 +85,7 @@ describe('ActionInput', () => {
       <ActionInput onComplete={mockOnComplete} availableResources={availableResources} />,
     );
     globalThis.textInputHandlers.onSubmit('   ,   ');
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    expect(lastFrame()).toContain('Please enter at least one action');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Please enter at least one action'));
     expect(mockOnComplete).not.toHaveBeenCalled();
   });
 
@@ -101,13 +95,10 @@ describe('ActionInput', () => {
     );
     // Set input
     globalThis.textInputHandlers.onChange('create');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Input: create'));
     // Submit
     globalThis.textInputHandlers.onSubmit('create');
-    // Wait for state updates
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
-    // Input should be cleared
-    expect(lastFrame()).toContain('Input:');
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/Input:\s*$/u));
+    expect(mockOnComplete).toHaveBeenCalledOnce();
   });
 });

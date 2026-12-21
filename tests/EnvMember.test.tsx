@@ -1,4 +1,4 @@
-import { setImmediate } from 'node:timers/promises';
+import { writeInput } from '#tests/utils/writeInput.js';
 import React from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -84,17 +84,14 @@ describe('Member Component', () => {
 
     async function submitText(prompt: string, value: string) {
       await vi.waitFor(() => expect(lastFrame()).toContain(prompt));
-      await setImmediate();
-      stdin.write(value);
+      await writeInput(stdin, value);
       await vi.waitFor(() => expect(lastFrame()).toContain(value));
-      await setImmediate();
-      stdin.write(enter);
+      await writeInput(stdin, enter);
     }
 
     await submitText('User email:', 'user@example.com');
     await vi.waitFor(() => expect(lastFrame()).toContain('Select a scope'));
-    await setImmediate();
-    stdin.write(enter);
+    await writeInput(stdin, enter);
     await submitText('Your name:', 'dummy_name');
     await submitText('Your email:', 'inviter@example.com');
 

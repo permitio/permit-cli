@@ -1,14 +1,18 @@
-import { setImmediate } from 'node:timers/promises';
+import { writeInput } from '#tests/utils/writeInput.js';
 import React from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import { AuthProvider, useAuth } from '#src/components/AuthProvider.js';
 import { browserAuth, loadAuthToken } from '#src/lib/auth.js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Text } from 'ink';
 
 const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
 
-globalThis.fetch = vi.fn();
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn());
+  vi.mocked(loadAuthToken).mockReset();
+  vi.mocked(browserAuth).mockReset();
+});
 
 vi.mock('#src/lib/auth.js', async () => {
   const original = await vi.importActual('#src/lib/auth.js');
@@ -29,7 +33,6 @@ vi.mock('keytar', () => {
   };
   return { ...keytar, default: keytar };
 });
-afterEach(cleanup);
 
 async function selectFirst(
   lastFrame: ReturnType<typeof render>['lastFrame'],
@@ -41,12 +44,13 @@ async function selectFirst(
     expect(lastFrame()).toContain(prompt);
     expect(lastFrame()).toContain(option);
   });
-  await setImmediate();
-  stdin.write('\r');
+  await writeInput(stdin, '\r');
 }
 
 const originalExitCode = process.exitCode;
 afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
   process.exitCode = originalExitCode;
 });
 
@@ -58,8 +62,10 @@ describe('AuthProvider', () => {
         <Text>Child Component</Text>
       </AuthProvider>,
     );
-    await vi.waitFor(() => expect(process.exitCode).toBe(1));
-    expect(frames.join('')).toContain('Could not validate the API key');
+    await vi.waitFor(() => {
+      expect(process.exitCode).toBe(1);
+      expect(frames.join('')).toContain('Could not validate the API key');
+    });
     expect(frames.join('')).not.toContain('private transport details');
     expect(frames.join('')).not.toContain('Child Component');
   });

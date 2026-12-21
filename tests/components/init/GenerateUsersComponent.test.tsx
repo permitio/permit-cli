@@ -106,11 +106,7 @@ describe('GenerateUsersComponent', () => {
 
     render(<GenerateUsersComponent onComplete={mockOnComplete} onError={mockOnError} />);
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    }); // Wait for useEffect to run
-
-    expect(mockOnError).toHaveBeenCalledWith('An error occurred');
+    await vi.waitFor(() => expect(mockOnError).toHaveBeenCalledWith('An error occurred'));
     expect(mockOnComplete).not.toHaveBeenCalled();
   });
 
@@ -231,10 +227,7 @@ describe('GenerateUsersComponent', () => {
 
     render(<GenerateUsersComponent onComplete={mockOnComplete} onError={mockOnError} />);
 
-    // Wait for component to render and useEffect to run
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
+    await vi.waitFor(() => expect(selectInputCallback).toBeTypeOf('function'));
 
     // Call the continue callback
     if (selectInputCallback) {
@@ -268,10 +261,7 @@ describe('GenerateUsersComponent', () => {
 
     render(<GenerateUsersComponent onComplete={mockOnComplete} onError={mockOnError} />);
 
-    // Wait for component to render
-    await new Promise(resolve => {
-      setTimeout(resolve, 50);
-    });
+    await vi.waitFor(() => expect(selectInputCallback).toBeTypeOf('function'));
 
     // Call the callback directly, twice
     if (selectInputCallback) {
