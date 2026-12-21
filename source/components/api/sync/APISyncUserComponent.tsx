@@ -51,9 +51,10 @@ export default function APISyncUserComponent({ options, onComplete, onError }: P
   // Flag to track if the user ID is submitted
   const [userIdSubmitted, setUserIdSubmitted] = useState<boolean>(Boolean(options.key));
 
-  // Component state to track workflow
+  // Mounting the role picker even briefly requires a terminal and fetches all roles.
+  const afterUserId = payload.roleAssignments?.length ? 'processing' : 'roleSelection';
   const [componentState, setComponentState] = useState<ComponentState>(
-    options.key ? 'roleSelection' : 'input',
+    options.key ? afterUserId : 'input',
   );
 
   // Roles management
@@ -65,6 +66,10 @@ export default function APISyncUserComponent({ options, onComplete, onError }: P
   // Use the sync user hook
   const { status, errorMessage, syncUser, formatErrorMessage, setStatus, setErrorMessage } =
     useSyncUser(scope.project_id, scope.environment_id, options.apiKey);
+
+  useEffect(() => {
+    if (componentState === 'error' && !onError) process.exitCode = 1;
+  }, [componentState, onError]);
 
   // Handle parse errors
   useEffect(() => {
@@ -149,10 +154,9 @@ export default function APISyncUserComponent({ options, onComplete, onError }: P
       payload.key = value;
       setUserIdSubmitted(true);
 
-      // Now move to role selection
-      setComponentState('roleSelection');
+      setComponentState(afterUserId);
     },
-    [payload],
+    [afterUserId, payload],
   );
 
   const handleRoleSelect = useCallback(

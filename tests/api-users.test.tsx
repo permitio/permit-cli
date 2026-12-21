@@ -1,9 +1,12 @@
+import { PassThrough } from 'node:stream';
 import React from 'react';
+import { render as renderInk } from 'ink';
 import { cleanup, render } from 'ink-testing-library';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import List, { options as listOptions } from '#src/commands/api/users/list.js';
 import Assign from '#src/commands/api/users/assign.js';
 import Unassign from '#src/commands/api/users/unassign.js';
+import SyncUser from '#src/commands/api/sync/user.js';
 
 const demoPermitKey = 'permit_key_'.concat('a'.repeat(97));
 
@@ -57,7 +60,16 @@ vi.mock('#src/lib/auth.js', async () => {
   };
 });
 
-afterEach(cleanup);
+const originalExitCode = process.exitCode;
+
+beforeEach(() => {
+  vi.mocked(fetch).mockReset();
+});
+
+afterEach(() => {
+  cleanup();
+  process.exitCode = originalExitCode;
+});
 
 const member = {
   key: 'alex-key',
@@ -82,16 +94,6 @@ const member = {
 const guest = { key: 'guest', roles: [], associated_tenants: [] };
 
 describe('API Users List Command', () => {
-  const originalExitCode = process.exitCode;
-
-  beforeEach(() => {
-    vi.mocked(fetch).mockReset();
-  });
-
-  afterEach(() => {
-    process.exitCode = originalExitCode;
-  });
-
   it('keeps the compact table and fetches only the requested page by default', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       Response.json({ data: [member], total_count: 5, page_count: 3 }),
@@ -240,6 +242,74 @@ describe('API Users List Command', () => {
 });
 
 describe('API Users Commands', () => {
+  describe('Sync User Command', () => {
+    const options = {
+      apiKey: demoPermitKey,
+      key: 'user1',
+      attributes: ['team:finance'],
+      roles: ['tenant1/admin'],
+    };
+
+    it('syncs supplied roles once without requiring a terminal or listing roles', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ key: options.key }, { status: 201 }));
+      const stdout = new PassThrough();
+      let output = '';
+      stdout.setEncoding('utf8').on('data', (chunk: string) => {
+        output += chunk;
+      });
+      const app = renderInk(<SyncUser options={options} />, {
+        stdin: new PassThrough(),
+        stdout,
+        debug: true,
+        patchConsole: false,
+      });
+      try {
+        await vi.waitFor(() => expect(output).toContain('User Synced Successfully'));
+        expect(fetch).toHaveBeenCalledTimes(1);
+        const request = vi.mocked(fetch).mock.calls[0]?.[0];
+        assert.instanceOf(request, Request);
+        expect(request.method).toBe('PUT');
+        expect(new URL(request.url).pathname).toBe('/v2/facts/proj1/env1/users/user1');
+        expect(await request.json()).toEqual({
+          key: 'user1',
+          attributes: { team: 'finance' },
+          role_assignments: [{ tenant: 'tenant1', role: 'admin' }],
+        });
+        expect(process.exitCode).toBe(originalExitCode);
+      } finally {
+        app.unmount();
+        app.cleanup();
+      }
+    });
+
+    it('still prompts for a role when none is supplied', async () => {
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(Response.json([{ key: 'reader' }]))
+        .mockResolvedValueOnce(Response.json({ key: options.key }, { status: 201 }));
+      const { lastFrame, stdin } = render(
+        <SyncUser options={{ apiKey: demoPermitKey, key: options.key }} />,
+      );
+      await vi.waitFor(() => expect(lastFrame()).toContain('reader'));
+      expect(fetch).toHaveBeenCalledTimes(1);
+      stdin.write('\r');
+      await vi.waitFor(() => expect(lastFrame()).toContain('User Synced Successfully'));
+      expect(lastFrame()).toContain('reader');
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('exits with a failure when the API rejects a sync', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({ message: 'No such tenant' }, { status: 404 }),
+      );
+      const { lastFrame } = render(<SyncUser options={options} />);
+      await vi.waitFor(() => {
+        expect(lastFrame()).toContain('No such tenant');
+        expect(process.exitCode).toBe(1);
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('Assign Role Command', () => {
     it('should assign role successfully', async () => {
       (fetch as any).mockResolvedValue({
@@ -269,25 +339,33 @@ describe('API Users Commands', () => {
   });
 
   describe('Unassign Role Command', () => {
-    it('should unassign role successfully', async () => {
-      (fetch as any).mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          success: true,
-        }),
-      });
+    const options = {
+      apiKey: demoPermitKey,
+      user: 'user1',
+      role: 'admin',
+      tenant: 'tenant1',
+    };
 
-      const options = {
-        apiKey: demoPermitKey,
-        user: 'user1',
-        role: 'admin',
-        tenant: 'tenant1',
-      };
-
+    it('accepts the empty 204 returned after a successful unassignment', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
       const { lastFrame } = render(<Unassign options={options} />);
       expect(lastFrame()?.toString()).toMatch(/Loading Token/u);
 
       await vi.waitFor(() => expect(lastFrame()).toMatch(/completed successfully/u));
+      expect(lastFrame()).not.toContain('{}');
+      expect(process.exitCode).toBe(originalExitCode);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringMatching(/\/role_assignments$/u),
+        expect.objectContaining({ method: 'DELETE' }),
+      );
+    });
+
+    it('exits with a failure if the grant does not exist', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(new Response('Grant not found', { status: 404 }));
+      const { lastFrame } = render(<Unassign options={options} />);
+      await vi.waitFor(() => expect(lastFrame()).toContain('Grant not found'));
+      expect(process.exitCode).toBe(1);
     });
   });
 });

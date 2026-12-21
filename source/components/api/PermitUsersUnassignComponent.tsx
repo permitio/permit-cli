@@ -15,7 +15,6 @@ export default function PermitUsersUnassignComponent({ options }: Props) {
   const auth = useAuth();
   // Mirror assign component state management for consistency
   const [status, setStatus] = useState<'processing' | 'done' | 'error'>('processing');
-  const [result, setResult] = useState<object>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -36,15 +35,13 @@ export default function PermitUsersUnassignComponent({ options }: Props) {
           tenant: options.tenant,
         });
 
-        // Handle both success and error responses uniformly
         if (!response.success) {
-          setResult(response.data || {});
           throw new Error(response.error);
         }
 
-        setResult(response.data || {});
         setStatus('done');
       } catch (error) {
+        process.exitCode = 1;
         setStatus('error');
         setErrorMessage(error instanceof Error ? error.message : 'Unknown error occurred');
       }
@@ -58,19 +55,8 @@ export default function PermitUsersUnassignComponent({ options }: Props) {
     <Box flexDirection="column">
       {status === 'processing' && <Spinner type="dots" />}
 
-      {status === 'done' && (
-        <Box flexDirection="column">
-          <Text color="green">✓ Operation completed successfully</Text>
-          <Text>{JSON.stringify(result, null, 2)}</Text>
-        </Box>
-      )}
-
-      {status === 'error' && (
-        <>
-          <Text color="red">✗ Error: {errorMessage} </Text>
-          <Text>{JSON.stringify(result, null, 2)}</Text>
-        </>
-      )}
+      {status === 'done' && <Text color="green">✓ Operation completed successfully</Text>}
+      {status === 'error' && <Text color="red">✗ Error: {errorMessage}</Text>}
     </Box>
   );
 }
