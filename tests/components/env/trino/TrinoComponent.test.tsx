@@ -9,13 +9,6 @@ vi.mock('#src/hooks/trino/useTrinoProcessor.js', () => ({
   useTrinoProcessor: vi.fn(),
 }));
 
-// Mock the dynamic import of trinoUtils
-vi.mock('#src/utils/trinoUtils.js', () => ({
-  connectToTrino: vi.fn(() => ({})),
-  fetchTrinoSchema: vi.fn(() => ({})),
-  mapTrinoSchemaToPermitResources: vi.fn(() => []),
-}));
-
 import { useTrinoProcessor } from '#src/hooks/trino/useTrinoProcessor.js';
 
 describe('TrinoComponent', () => {
@@ -33,7 +26,7 @@ describe('TrinoComponent', () => {
 
   it('should render ready state initially', () => {
     (useTrinoProcessor as any).mockReturnValue({
-      processTrinoSchema: vi.fn(),
+      processTrinoSchema: vi.fn().mockResolvedValue([]),
       status: 'idle',
       errorMessage: '',
     });
@@ -44,7 +37,7 @@ describe('TrinoComponent', () => {
 
   it('should render processing state', () => {
     (useTrinoProcessor as any).mockReturnValue({
-      processTrinoSchema: vi.fn(),
+      processTrinoSchema: vi.fn().mockResolvedValue([]),
       status: 'processing',
       errorMessage: '',
     });
@@ -56,7 +49,7 @@ describe('TrinoComponent', () => {
   it('should render error state with error message', () => {
     const errorMessage = 'Connection failed';
     (useTrinoProcessor as any).mockReturnValue({
-      processTrinoSchema: vi.fn(),
+      processTrinoSchema: vi.fn().mockResolvedValue([]),
       status: 'error',
       errorMessage,
     });
@@ -67,7 +60,7 @@ describe('TrinoComponent', () => {
 
   it('should render success state', () => {
     (useTrinoProcessor as any).mockReturnValue({
-      processTrinoSchema: vi.fn(),
+      processTrinoSchema: vi.fn().mockResolvedValue([]),
       status: 'done',
       errorMessage: '',
     });
@@ -77,7 +70,7 @@ describe('TrinoComponent', () => {
   });
 
   it('should call processTrinoSchema on mount with props', async () => {
-    const mockProcessTrinoSchema = vi.fn();
+    const mockProcessTrinoSchema = vi.fn().mockResolvedValue([]);
     (useTrinoProcessor as any).mockReturnValue({
       processTrinoSchema: mockProcessTrinoSchema,
       status: 'idle',
@@ -92,7 +85,7 @@ describe('TrinoComponent', () => {
 
   it('should handle undefined status gracefully', () => {
     (useTrinoProcessor as any).mockReturnValue({
-      processTrinoSchema: vi.fn(),
+      processTrinoSchema: vi.fn().mockResolvedValue([]),
       status: undefined,
       errorMessage: '',
     });
@@ -103,7 +96,7 @@ describe('TrinoComponent', () => {
 
   it('should handle empty error message in error state', () => {
     (useTrinoProcessor as any).mockReturnValue({
-      processTrinoSchema: vi.fn(),
+      processTrinoSchema: vi.fn().mockResolvedValue([]),
       status: 'error',
       errorMessage: '',
     });

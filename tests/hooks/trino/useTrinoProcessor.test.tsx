@@ -31,7 +31,7 @@ describe('useTrinoProcessor', () => {
     password: 'testpass',
     catalog: 'postgresql',
     schema: 'public',
-    insecure: false,
+    createColumnResources: true,
   };
 
   const mockTrinoClient = {
@@ -114,7 +114,9 @@ describe('useTrinoProcessor', () => {
       catalog: 'postgresql',
       schema: 'public',
     });
-    expect(mapTrinoSchemaToPermitResources).toHaveBeenCalledWith(mockTrinoSchema);
+    expect(mapTrinoSchemaToPermitResources).toHaveBeenCalledWith(mockTrinoSchema, {
+      createColumnResources: true,
+    });
     expect(mockCreateBulkResources).toHaveBeenCalledWith([
       {
         key: 'postgresql',
@@ -246,7 +248,9 @@ describe('useTrinoProcessor', () => {
       catalog: 'postgresql',
       schema: 'public',
     });
-    expect(mapTrinoSchemaToPermitResources).toHaveBeenCalledWith(mockTrinoSchema);
+    expect(mapTrinoSchemaToPermitResources).toHaveBeenCalledWith(mockTrinoSchema, {
+      createColumnResources: true,
+    });
     expect(mockCreateBulkResources).toHaveBeenCalled();
   });
 
