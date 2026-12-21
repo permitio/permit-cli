@@ -49,7 +49,15 @@ Published versions link to `@permitio/cli` on npm. Dates use UTC.
 
 - `permit --version`, `permit -v` and `permit --help` read the installed CLI’s metadata
   even inside another Node.js project.
-- `permit api users list --all` fetches every page.
+- `permit api users list --all` fetches every page. User sync accepts supplied roles without
+  a prompt, and unassign succeeds when the API returns an empty HTTP 204 response.
+- Environment deletion looks up the supplied environment ID before confirmation or deletion.
+  OpenAPI imports with a supplied file can run without a terminal.
+- Trino sync writes the requested column resources and groups the applied resources by type.
+- `permit pdp check-url` uses the supplied PDP URL. It and `permit pdp stats` report invalid
+  responses with a nonzero exit code in single-run mode.
+- Generated checks use valid email addresses. Audit replay reads the current PDP decision
+  when the deprecated result field defaults to false.
 - The simple policy wizard and OpenAPI imports preserve existing grants when adding permissions.
 - Browser login times out, offers instructions for headless sessions and reports credential
   storage failures. If the browser cannot open, `permit graph` keeps the HTML file available.
