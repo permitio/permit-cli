@@ -445,10 +445,12 @@ the Terraform plan. Export does not import existing objects into state.
 ### `permit env apply openapi`
 
 Apply the resources, actions, roles and relations declared by `x-permit-*` extensions.
-Existing grants remain in place. The CLI updates the generated `openapi` proxy in one
-request, removing routes absent from the new spec. It keeps the proxy’s credentials
-and refuses to update a proxy with that key and a different name. If a request fails, the
-command exits with an error. Check earlier changes before retrying.
+Existing grants remain in place. When the spec generates URL mappings, the CLI creates
+the `openapi` proxy without credentials or updates its generated rules in one request.
+Updates remove obsolete routes and preserve existing credentials. The CLI refuses to
+change the proxy’s origin or update a proxy with the same key and a different name.
+Review new destinations and configure any required credentials in Permit. If a request
+fails, check earlier changes before retrying.
 
 #### Options
 

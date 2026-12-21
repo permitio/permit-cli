@@ -128,7 +128,7 @@ describe('OpenAPI role grants', () => {
           return Response.json({
             key: 'openapi',
             name: 'OpenAPI Generated Mappings',
-            mapping_rules: [],
+            mapping_rules: [{ url: '/documents', http_method: 'post' }],
           });
         }
         return Response.json([]);
