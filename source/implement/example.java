@@ -31,7 +31,6 @@ public class DemoApplication {
               System.getenv("PERMIT_API_KEY")
             )
               .withPdpAddress("http://localhost:7766")
-              .withDebugMode(true)
               .build()
         );
 
@@ -73,7 +72,7 @@ public class DemoApplication {
             );
         } else {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
-                "{{FIRST_NAME}} {{LAST_NAME}} is PERMITTED to {{ACTIONS}} {{RESOURCES}}!"
+                "{{FIRST_NAME}} {{LAST_NAME}} is NOT PERMITTED to {{ACTIONS}} {{RESOURCES}}!"
             );
         }
     }
