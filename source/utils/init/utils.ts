@@ -51,7 +51,7 @@ export const installationCommand = {
   node: 'npm install permitio',
   ruby: 'gem install permit-sdk webrick',
   java: `// add this line to install the Permit.io Java SDK in your project
-           implementation 'io.permit:permit-sdk-java'`,
+           implementation 'io.permit:permit-sdk-java:2.2.5'`,
   dotnet: `dotnet add package Permit`,
   go: `go get github.com/permitio/permit-golang`,
 };
