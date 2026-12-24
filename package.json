@@ -43,7 +43,7 @@
     "ink-select-input": "6.2.0",
     "ink-text-input": "6.0.0",
     "keytar": "7.9.0",
-    "micro-key-producer": "0.10.2",
+    "micro-key-producer": "0.11.0",
     "open": "11.0.4",
     "openapi-fetch": "0.17.0",
     "pastel": "4.0.1",
