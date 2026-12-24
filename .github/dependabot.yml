@@ -45,6 +45,9 @@ updates:
       day: monday
     cooldown:
       default-days: 7
+      # The cooldown is for releases that others publish; these actions are Permit's own.
+      exclude:
+        - 'permitio/actions*'
     open-pull-requests-limit: 5
     commit-message:
       prefix: deps
