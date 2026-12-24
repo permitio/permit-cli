@@ -10,16 +10,14 @@ const workflow = file => parse(readFileSync(join(folder, file), 'utf8'));
 const expression = code => `\${{ ${code} }}`;
 
 const teamWebhook = 'PERMITIO_RND_SLACK_WEBHOOK_URL';
-const failedPush = "always() && github.event_name == 'push' && job.status != 'success'";
 const posts = [
   {
     file: 'ci.yml',
-    id: 'ci',
+    id: 'alert',
     name: 'Report a failed main run',
-    message: 'notice',
+    message: 'checks',
     webhook: teamWebhook,
     withoutWebhook: 'warn',
-    when: failedPush,
   },
   {
     file: 'npm-publish.yml',
@@ -27,7 +25,6 @@ const posts = [
     name: 'Post the release to Slack',
     message: 'release',
     webhook: teamWebhook,
-    when: 'always()',
   },
   {
     file: 'security.yml',
@@ -35,7 +32,6 @@ const posts = [
     name: 'Report weekly security findings',
     message: 'security-scan',
     webhook: 'PERMITIO_SECURITY_ALERTS_SLACK_WEBHOOK_URL',
-    when: 'always()',
   },
 ];
 const notPosted = 'Post that the message was not posted';
@@ -78,7 +74,7 @@ describe.each(posts)('the Slack message of $file', post => {
   it('goes to its channel, and fails the job when Slack refuses it', () => {
     const step = stepOf(post);
     expect(step.id).toBe('post');
-    expect(step.if).toBe(post.when);
+    expect(step.if).toBe('always()');
     expect(step.with['webhook-url']).toBe(expression(`secrets.${post.webhook}`));
     expect(step.with.message).toBe(post.message);
     expect(step.with['if-no-webhook']).toBe(post.withoutWebhook);
@@ -109,14 +105,13 @@ describe.each(posts)('the Slack message of $file', post => {
       config.matchAll(/\{(?<name>[a-z]+(?:\.[\w-]+)+)\}/gu),
       ({ groups }) => groups.name,
     );
-    expect(placeholders).not.toEqual([]);
     expect(placeholders.filter(name => !sources.has(name))).toEqual([]);
   });
 
   it('is replaced by a text when the action did not start', () => {
     const last = jobOf(post).steps.at(-1);
     expect(last.name).toBe(notPosted);
-    expect(last.if).toBe(`${post.when} && steps.post.outputs.outcome == ''`);
+    expect(last.if).toBe("always() && steps.post.outputs.outcome == ''");
     expect(last['continue-on-error']).toBeUndefined();
     expect(last.env.WEBHOOK).toBe(expression(`secrets.${post.webhook}`));
     expect(last.run).toBe(stepOf(posts[0], notPosted).run);
@@ -175,7 +170,7 @@ function runFallback(post, exit) {
 
 const link = '<https://github.com/permitio/permit-cli/actions/runs/42|View the run>';
 it.each([
-  ['ci.yml', ':rotating_light: Permit CLI CI failed or was cancelled on main.'],
+  ['ci.yml', ':rotating_light: Permit CLI CI did not pass on main.'],
   [
     'npm-publish.yml',
     ':x: Release alert: the release workflow of permitio/permit-cli could not post its result. ' +
@@ -204,11 +199,15 @@ it('the fallback fails when Slack refuses it, without printing the webhook', () 
 });
 
 describe('the CI result', () => {
-  it('alerts on main only, and tells a failed run from a cancelled one', () => {
-    expect(workflow('ci.yml').on.push).toEqual({ branches: ['main'] });
-    expect(configOf('ci.yml').title).toContain(
-      expression("job.status == 'cancelled' && 'was cancelled' || 'failed'"),
+  it('alerts on main only, from a job that cannot fail the required one', () => {
+    const { on, jobs } = workflow('ci.yml');
+    expect(on.push).toEqual({ branches: ['main'] });
+    expect(jobs.alert.needs).toBe('ci');
+    expect(jobs.alert.if).toBe(
+      "always() && github.event_name == 'push' && needs.ci.result != 'success'",
     );
+    expect(jobs.alert.steps[0].with.needs).toBe(expression('toJSON(needs)'));
+    expect(jobs.ci.steps.filter(step => step.uses)).toEqual([]);
   });
 
   it.each([

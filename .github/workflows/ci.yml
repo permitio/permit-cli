@@ -103,28 +103,33 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$RESULTS"
+
+  # Not a step of the required CI job: GitHub downloads the actions of a job before its first
+  # step, so CI would fail whenever this action cannot be downloaded.
+  alert:
+    if: always() && github.event_name == 'push' && needs.ci.result != 'success'
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
       - name: Report a failed main run
         id: post
-        if: always() && github.event_name == 'push' && job.status != 'success'
+        if: always()
         uses: permitio/actions/slack-notify@6b18f2be28883bd66ee2efdf44cdf98fa789cc4d # v1.0.0
         with:
           webhook-url: ${{ secrets.PERMITIO_RND_SLACK_WEBHOOK_URL }}
           if-no-webhook: warn
-          message: notice
+          message: checks
+          needs: ${{ toJSON(needs) }}
           config: |
-            {
-              "level": "alert",
-              "title": "Permit CLI CI ${{ job.status == 'cancelled' && 'was cancelled' || 'failed' }} on {github.ref_name}",
-              "text": "[View the run]({run.url})"
-            }
+            { "title": "CI" }
       # The action did not start, so nothing was posted. See the last step of security.yml.
       - name: Post that the message was not posted
-        if: >-
-          always() && github.event_name == 'push' && job.status != 'success' &&
-          steps.post.outputs.outcome == ''
+        if: always() && steps.post.outputs.outcome == ''
         env:
           WEBHOOK: ${{ secrets.PERMITIO_RND_SLACK_WEBHOOK_URL }}
-          TEXT: ':rotating_light: Permit CLI CI failed or was cancelled on main.'
+          TEXT: ':rotating_light: Permit CLI CI did not pass on main.'
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           jq -n --arg text "$TEXT <$RUN|View the run>" '{text: $text}' |
