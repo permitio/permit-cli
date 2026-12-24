@@ -4,7 +4,7 @@
     "net10.0": {
       "Permit": {
         "type": "Direct",
-        "requested": "[1.8.0, 1.8.0]",
+        "requested": "[1.*, )",
         "resolved": "1.8.0",
         "contentHash": "+c754bWJ+i9wbp6deMFuQEzA+ShAPG2N/35bS10c5hhDNzbiZptIQDF+/rSpUm0dyC6daNSq/VtURWvgCRMo3g==",
         "dependencies": {
