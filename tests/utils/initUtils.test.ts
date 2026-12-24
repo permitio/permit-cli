@@ -49,4 +49,14 @@ describe('C# onboarding example', () => {
     const [version] = /(?<=Include="Permit" Version=)"[^"]+"/u.exec(project) ?? [];
     expect(installationCommand.dotnet).toBe(`dotnet add package Permit --version ${version}`);
   });
+
+  it('creates one client for all requests', () => {
+    const [start, loop, ...others] = formatExample('example.cs', 'read', 'document').split(
+      'while (',
+    );
+    expect(others).toEqual([]);
+    expect(start).toContain('new Permit(');
+    expect(loop).toContain('permit.Check(');
+    expect(loop).not.toContain('new Permit(');
+  });
 });
