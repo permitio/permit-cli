@@ -16,12 +16,14 @@ describe('Java onboarding example', () => {
     expect(denied).toContain('Jane Doe is NOT PERMITTED to read document!');
   });
 
-  it('leaves debug mode off', () => {
-    expect(example).not.toContain('withDebugMode');
+  it('uses the client of the artifact it installs', () => {
+    expect(example).toContain('import io.permit.client.Permit;');
+    expect(example).not.toContain('io.permit.sdk');
   });
 
-  it('installs an exact SDK version', () => {
-    expect(installationCommand.java).toMatch(/'io\.permit:permit-sdk-java:\d+\.\d+\.\d+'/u);
+  it('installs an exact SDK version from the Permit repository', () => {
+    expect(installationCommand.java).toContain('https://maven.permit.io');
+    expect(installationCommand.java).toMatch(/'io\.permit:permit-java:\d+\.\d+\.\d+'/u);
   });
 });
 

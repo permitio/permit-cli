@@ -50,8 +50,17 @@ export const installationCommand = {
   python: 'pip install permit fastapi "uvicorn[standard]"',
   node: 'npm install permitio',
   ruby: 'gem install permit-sdk webrick',
-  java: `// add this line to install the Permit.io Java SDK in your project
-           implementation 'io.permit:permit-sdk-java:2.2.5'`,
+  java: `// add these lines to build.gradle to install the Permit.io Java SDK (Java 17 or later)
+repositories {
+    mavenCentral()
+    maven {
+        url = uri('https://maven.permit.io')
+        content { includeGroup('io.permit') }
+    }
+}
+dependencies {
+    implementation 'io.permit:permit-java:3.0.0'
+}`,
   dotnet: `dotnet add package Permit --version "1.*"`,
   go: `go get github.com/permitio/permit-golang`,
 };
