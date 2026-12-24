@@ -32,7 +32,9 @@ public class DemoApplication {
             // the user "key" is any id that identifies the user uniquely
             // but is typically taken straight from the user JWT 'sub' claim
             UserCreate.builder("{{USER_ID}}")
+{{#if EMAIL}}
                 .email("{{EMAIL}}")
+{{/if}}
                 .firstName("{{FIRST_NAME}}")
                 .lastName("{{LAST_NAME}}")
                 .build()

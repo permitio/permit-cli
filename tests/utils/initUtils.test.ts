@@ -16,6 +16,22 @@ describe('Java onboarding example', () => {
     expect(denied).toContain('Jane Doe is NOT PERMITTED to read document!');
   });
 
+  // The API refuses an empty address, and the app would not start.
+  it('syncs a user without an e-mail without the address', () => {
+    expect(example).toContain('UserCreate.builder("user123")');
+    expect(example).not.toContain('.email(');
+  });
+
+  it('syncs the e-mail of a user who has one', () => {
+    const withEmail = formatExample('example.java', 'read', 'document', {
+      userId: 'user123',
+      email: 'jane@example.com',
+    });
+    expect(withEmail).toContain(
+      'UserCreate.builder("user123")\n                .email("jane@example.com")\n',
+    );
+  });
+
   it('uses the client of the artifact it installs', () => {
     expect(example).toContain('import io.permit.client.Permit;');
     expect(example).not.toContain('io.permit.sdk');
