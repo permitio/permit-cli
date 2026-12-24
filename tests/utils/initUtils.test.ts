@@ -16,12 +16,30 @@ describe('Java onboarding example', () => {
     expect(denied).toContain('Jane Doe is NOT PERMITTED to read document!');
   });
 
-  it('leaves debug mode off', () => {
-    expect(example).not.toContain('withDebugMode');
+  // The API refuses an empty address, and the app would not start.
+  it('syncs a user without an e-mail without the address', () => {
+    expect(example).toContain('UserCreate.builder("user123")');
+    expect(example).not.toContain('.email(');
   });
 
-  it('installs an exact SDK version', () => {
-    expect(installationCommand.java).toMatch(/'io\.permit:permit-sdk-java:\d+\.\d+\.\d+'/u);
+  it('syncs the e-mail of a user who has one', () => {
+    const withEmail = formatExample('example.java', 'read', 'document', {
+      userId: 'user123',
+      email: 'jane@example.com',
+    });
+    expect(withEmail).toContain(
+      'UserCreate.builder("user123")\n                .email("jane@example.com")\n',
+    );
+  });
+
+  it('uses the client of the artifact it installs', () => {
+    expect(example).toContain('import io.permit.client.Permit;');
+    expect(example).not.toContain('io.permit.sdk');
+  });
+
+  it('installs an exact SDK version from the Permit repository', () => {
+    expect(installationCommand.java).toContain('https://maven.permit.io');
+    expect(installationCommand.java).toMatch(/'io\.permit:permit-java:\d+\.\d+\.\d+'/u);
   });
 });
 

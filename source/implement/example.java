@@ -1,21 +1,16 @@
 package com.example.myproject;
 
-import io.permit.sdk.Permit;
-import io.permit.sdk.PermitConfig;
-import io.permit.sdk.api.PermitApiError;
-import io.permit.sdk.api.PermitContextError;
-import io.permit.sdk.enforcement.Resource;
-import io.permit.sdk.enforcement.User;
-import io.permit.sdk.openapi.models.UserCreate;
-import io.permit.sdk.openapi.models.UserRead;
+import io.permit.client.Permit;
+import io.permit.client.Resource;
+import io.permit.client.User;
+import io.permit.client.model.UserCreate;
+import io.permit.client.model.UserRead;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.io.IOException;
 
 @RestController
 @SpringBootApplication
@@ -26,44 +21,42 @@ public class DemoApplication {
 
     public DemoApplication() {
         // init the permit SDK
-        this.permit = new Permit(
-            new PermitConfig.Builder(
-              System.getenv("PERMIT_API_KEY")
-            )
-              .withPdpAddress("http://localhost:7766")
-              .build()
-        );
+        this.permit = Permit.builder()
+            .apiKey(System.getenv("PERMIT_API_KEY"))
+            .pdpUrl("http://localhost:7766")
+            .build();
 
-        try {
-            // typically you would sync a user to the permission system
-            // and assign an initial role when the user signs up to the system
-            this.user = permit.api.users.sync(
-                // the user "key" is any id that identifies the user uniquely
-                // but is typically taken straight from the user JWT 'sub' claim
-                new UserCreate("{{USER_ID}}")
-                    .withEmail("{{EMAIL}}")
-                    .withFirstName("{{FIRST_NAME}}")
-                    .withLastName("{{LAST_NAME}}")
-            ).getResult();
+        // typically you would sync a user to the permission system
+        // and assign an initial role when the user signs up to the system
+        this.user = permit.users().sync(
+            // the user "key" is any id that identifies the user uniquely
+            // but is typically taken straight from the user JWT 'sub' claim
+            UserCreate.builder("{{USER_ID}}")
+{{#if EMAIL}}
+                .email("{{EMAIL}}")
+{{/if}}
+                .firstName("{{FIRST_NAME}}")
+                .lastName("{{LAST_NAME}}")
+                .build()
+        ).user();
 
-            // you can use this api call to assign a role when a user first logs in
-            // permit.api.users.assignRole(user.key, "<ROLE KEY>", "<TENANT KEY>");
-        } catch (IOException | PermitApiError | PermitContextError e) {
-            throw new RuntimeException(e);
-        }
+        // you can use this api call to assign a role when a user first logs in
+        // (UserRoleCreate is in the package io.permit.client.model)
+        // permit.users().assignRole(
+        //     user.key(), UserRoleCreate.builder("<ROLE KEY>").tenant("<TENANT KEY>").build());
     }
 
     @GetMapping("/")
-    ResponseEntity<String> home() throws IOException, PermitApiError, PermitContextError {
+    ResponseEntity<String> home() {
         // is 'user' allowed to do 'action' on 'resource'?
-        User user = User.fromString(this.user.key); // pass the user *key* to init a user object from string
+        User user = User.of(this.user.key()); // the user *key* identifies the user in a check
         String action = "{{ACTIONS}}";
-        Resource resource = new Resource.Builder("{{RESOURCES}}")
-            // you can set a specific tenant for the permission check
-            // .withTenant("<TENANT KEY>")
-            .build();
+        Resource resource = Resource.of("{{RESOURCES}}");
+        // you can set a specific tenant for the permission check
+        // resource = resource.inTenant("<TENANT KEY>");
 
         // to run a permission check, use permit.check()
+        // it throws a PermitException if it gets no decision, so access stays denied
         boolean permitted = permit.check(user, action, resource);
 
         if (permitted) {
