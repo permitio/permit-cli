@@ -92,10 +92,12 @@ it('uses the packed CLI metadata when run inside another project', () => {
 
 it('requires every PR job in the CI result', () => {
   const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8'));
-  const { ci, ...jobs } = workflow.jobs;
+  const { ci, alert, ...jobs } = workflow.jobs;
   expect(ci.name).toBe('CI');
   expect(ci.if).toBe('always()');
   expect(ci.needs.toSorted()).toEqual(Object.keys(jobs).toSorted());
+  // It runs after CI, so CI cannot wait for it.
+  expect(alert.needs).toBe('ci');
 });
 
 const help = (...args) =>
