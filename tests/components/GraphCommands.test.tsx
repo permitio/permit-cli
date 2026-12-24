@@ -100,7 +100,7 @@ describe('Graph component', () => {
     });
     const { lastFrame } = render(<Graph />);
     await vi.waitFor(() => expect(lastFrame()).toContain('Failed to fetch data'));
-    expect(process.exitCode).toBe(1);
+    await vi.waitFor(() => expect(process.exitCode).toBe(1));
   });
 
   it('identifies local file errors without reporting a network failure', async () => {
@@ -118,7 +118,7 @@ describe('Graph component', () => {
     const { lastFrame, frames } = render(<Graph />);
     await vi.waitFor(() => expect(lastFrame()).toContain('Could not save permit-graph.html'));
     expect(frames.join('')).not.toContain('saved as HTML');
-    expect(process.exitCode).toBe(1);
+    await vi.waitFor(() => expect(process.exitCode).toBe(1));
   });
 
   it('should show success message when graph is generated', async () => {
