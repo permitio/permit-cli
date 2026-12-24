@@ -52,20 +52,23 @@ versions for seven days. The pre-commit hooks and CI use the same checks.
 After `pnpm build`, run `node scripts/check-dotnet-example.mjs` to compile the wizard's
 output without starting the sample server or contacting Permit.
 
-### Notification checks
+### Slack messages
 
-The weekly security and npm release notifications have a separate Node test suite.
-Run it from the repository root with Bash and jq available. It uses synthetic reports
-and mocks Slack delivery, including the fallback steps from the workflows.
+The [`slack-notify`](https://github.com/permitio/actions/tree/main/slack-notify) action words
+and posts the Slack messages of three workflows:
 
-```sh
-pnpm exec tsc -p .github/scripts
-node --test .github/scripts/*.test.ts
-node .github/scripts/slack-previews.ts
-```
+- `security.yml` posts the weekly scan to the security channel when it has something to
+  report. A clean scan produces no message.
+- `npm-publish.yml` posts each release or failed release to the R&D channel.
+- `ci.yml` posts a failed or cancelled run on `main` to the R&D channel.
 
-The last command writes examples to the ignored `.github/scripts/slack-previews/`
-directory. A clean scan produces no message. Keep the generated previews out of Git.
+To change a message, edit the `config` of its step. The README of the action lists the keys.
+With `dry-run: true` on the step the action posts nothing, sets the message as its output
+`payload`, and fails if the configuration is wrong. The run logs of this repository are
+public, so do not print the message of the security scan.
+
+`scripts/workflows.test.mjs` checks the steps that post. It needs Bash and jq, and never
+calls Slack. Run it with `pnpm exec vitest run scripts/workflows.test.mjs`.
 
 ## Releases
 
