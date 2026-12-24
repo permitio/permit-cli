@@ -91,19 +91,8 @@ jobs:
     if: always() && github.repository == 'permitio/permit-cli' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions: {}
     steps:
-      - name: Checkout notification scripts
-        if: always()
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/scripts
-      - name: Set up Node
-        if: always()
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
       - name: Read the dependency report
         if: always()
         continue-on-error: true
@@ -114,95 +103,53 @@ jobs:
       - name: Report weekly security findings
         id: post
         if: always()
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.PERMITIO_SECURITY_ALERTS_SLACK_WEBHOOK_URL }}
-          SCAN_RESULT: ${{ needs.scan.result }}
-          AUDIT_RESULT: ${{ needs.scan.outputs.audit || 'skipped' }}
-          AUDIT_REPORT: ${{ runner.temp }}/audit/audit.json
-          GITLEAKS_RESULT: ${{ needs.scan.outputs.history || 'skipped' }}
-          GITLEAKS_FINDINGS: ${{ needs.scan.outputs.findings }}
-          DEPENDABOT_RESULT: ${{ needs.scan.outputs.queue || 'skipped' }}
-          DEPENDABOT_OPEN: ${{ needs.scan.outputs.open }}
-          DEPENDABOT_OLDEST_DAYS: ${{ needs.scan.outputs.oldest }}
-        run: node .github/scripts/security-slack.ts
-      - name: Post that the run failed
-        if: ${{ always() && steps.post.outcome != 'success' }}
-        shell: bash
+        uses: permitio/actions/slack-notify@6b18f2be28883bd66ee2efdf44cdf98fa789cc4d # v1.0.0
+        with:
+          webhook-url: ${{ secrets.PERMITIO_SECURITY_ALERTS_SLACK_WEBHOOK_URL }}
+          message: security-scan
+          needs: ${{ toJSON(needs) }}
+          config: |
+            {
+              "title": "Weekly security scan",
+              "parts": [
+                {
+                  "type": "report",
+                  "format": "pnpm-audit",
+                  "title": "Dependency audit",
+                  "step": "needs.scan.outputs.audit",
+                  "file": "{env.RUNNER_TEMP}/audit/audit.json"
+                },
+                {
+                  "type": "gitleaks",
+                  "title": "Gitleaks (history)",
+                  "step": "needs.scan.outputs.history",
+                  "count": "{needs.scan.outputs.findings}"
+                },
+                {
+                  "type": "dependabot-queue",
+                  "title": "Dependabot queue",
+                  "step": "needs.scan.outputs.queue",
+                  "open": "{needs.scan.outputs.open}",
+                  "oldest-days": "{needs.scan.outputs.oldest}",
+                  "overdue": "notice"
+                },
+                { "type": "job", "title": "Scan job", "job": "scan" }
+              ]
+            }
+      # The action sets its output `outcome` whenever it starts, and posts itself that it could not
+      # build a message. Without the output it did not start, so this step posts that. When GitHub
+      # cannot download the action, no step of the job runs, and only the failed run shows it. The
+      # script is the same in every workflow. Nothing escapes TEXT, so it holds no branch or tag.
+      - name: Post that the message was not posted
+        if: always() && steps.post.outputs.outcome == ''
         env:
           WEBHOOK: ${{ secrets.PERMITIO_SECURITY_ALERTS_SLACK_WEBHOOK_URL }}
-          SECRET_NAME: SLACK_WEBHOOK_URL
-          TITLE: ':rotating_light: Security alert: the weekly security scan failed'
-          DETAIL: >-
-            The weekly security scan of ${{ github.repository }} (${{ github.ref_name }})
-            could not post its results.
-          RESULT_OF: The security scan
-          RESULT: ${{ needs.scan.result }}
+          TEXT: >-
+            :rotating_light: Security alert: the weekly security scan of ${{ github.repository }}
+            could not post its results. The scan job ended with ${{ needs.scan.result }}.
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          set -euo pipefail
-          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          webhook=""
-          read -r webhook <<<"${WEBHOOK}" || true
-          not_set="${SECRET_NAME} is not set, so Slack was not told that this run failed."
-          if [[ -z ${webhook} ]]; then
-            if [[ ${GITHUB_REPOSITORY} == "permitio/permit-cli" &&
-              ${GITHUB_EVENT_NAME} != pull_request* ]]; then
-              echo "::error title=Slack not configured::${not_set}"
-              exit 1
-            fi
-            echo "::notice title=Slack not configured::${not_set}"
-            exit 0
-          fi
-          if [[ ! ${webhook} =~ ^https://hooks\.slack\.com/services/[A-Za-z0-9_/-]+$ ]]; then
-            not_slack="${SECRET_NAME} is not an https://hooks.slack.com/services/ URL."
-            echo "::error title=Slack post failed::${not_slack}"
-            exit 1
-          fi
-          payload="${RUNNER_TEMP}/slack-run-failed.json"
-          result=""
-          # RESULT_OF names a job or a step whose result, RESULT, the message gives in words.
-          if [[ -n ${RESULT_OF:-} ]]; then
-            case ${RESULT:-} in
-              success) ended="passed" ;;
-              failure) ended="failed" ;;
-              cancelled) ended="was cancelled" ;;
-              skipped) ended="did not run" ;;
-              *) ended="has no result" ;;
-            esac
-            result=" ${RESULT_OF} ${ended}."
-          fi
-          # DETAIL can hold a branch or tag. As escapeMrkdwn in slack.ts does, it is kept on one
-          # line, and can neither ping, link nor format itself. It is cut after escaping, to 1400
-          # characters, leaving room for the result even when each emoji counts as two.
-          jq -n --arg title "${TITLE}" --arg detail "${DETAIL}" \
-            --arg result "${result}" --arg run "${run_url}" '
-            def inert:
-              gsub("[\t\n\r\u000b\u000c]+"; " ") | gsub("[[:cntrl:]]|\\p{Cf}"; "")
-              | gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;")
-              | gsub("@(?<m>channel|here|everyone)"; "@" + ([8203] | implode) + .m; "i")
-              | gsub("`"; [8217] | implode) | gsub("\\*"; [8727] | implode)
-              | gsub("_"; [65343] | implode) | gsub("~"; [65374] | implode);
-            def fit:
-              if length > 1400 then (.[:1399] | sub("&[a-z]*$"; "")) + ([8230] | implode)
-              else . end;
-            {
-              text: $title,
-              blocks: [
-                {type: "header", text: {type: "plain_text", text: $title, emoji: true}},
-                {type: "section",
-                  text: {type: "mrkdwn", verbatim: true,
-                    text: (($detail | inert | fit) + ($result | inert))}},
-                {type: "context",
-                  elements: [{type: "mrkdwn", verbatim: true, text: "<\($run)|View the run>"}]}
-              ],
-              unfurl_links: false,
-              unfurl_media: false
-            }' >"${payload}"
-          if ! status=$(curl --silent --show-error --fail --proto '=https' --max-time 10 --retry 2 \
-            --header 'Content-Type: application/json' --data-binary "@${payload}" \
-            --output /dev/null --write-out '%{http_code}' "${webhook}") ||
-            [[ ! ${status} =~ ^2[0-9]{2}$ ]]; then
-            refused="Slack did not take the message that this run failed."
-            echo "::error title=Slack post failed::${refused} Check the ${SECRET_NAME} secret."
-            exit 1
-          fi
-          echo "Posted that the run failed to Slack."
+          jq -n --arg text "$TEXT <$RUN|View the run>" '{text: $text}' |
+            curl --fail --silent --show-error --proto '=https' --max-time 10 --retry 2 \
+              --header 'Content-Type: application/json' --data-binary @- \
+              --config <(printf 'url = "%s"\n' "$WEBHOOK") >/dev/null

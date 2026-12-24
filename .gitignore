@@ -12,7 +12,6 @@ coverage/
 .vscode/
 .claude/
 .codex/
-slack-previews/
 permit-graph.html
 
 # Local credentials and Terraform state
