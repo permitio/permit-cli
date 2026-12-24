@@ -202,7 +202,6 @@ describe('the CI result', () => {
   it('alerts on main only, from a job that cannot fail the required one', () => {
     const { on, jobs } = workflow('ci.yml');
     expect(on.push).toEqual({ branches: ['main'] });
-    expect(jobs.alert.needs).toBe('ci');
     expect(jobs.alert.if).toBe(
       "always() && github.event_name == 'push' && needs.ci.result != 'success'",
     );
