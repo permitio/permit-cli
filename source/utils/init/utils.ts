@@ -61,6 +61,6 @@ repositories {
 dependencies {
     implementation 'io.permit:permit-java:3.0.0'
 }`,
-  dotnet: `dotnet add package Permit --version "1.*"`,
+  dotnet: `dotnet add package Permit --version 2.0.0`,
   go: `go get github.com/permitio/permit-golang`,
 };

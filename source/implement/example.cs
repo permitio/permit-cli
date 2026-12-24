@@ -1,63 +1,35 @@
-using System;
-using System.Text;
-using System.Net;
-using System.Threading.Tasks;
+// Program.cs of an ASP.NET Core project, such as "dotnet new web" creates
 using PermitSDK;
-using PermitSDK.Models;
 
-namespace PermitOnboardingApp
-{
-class HttpServer
-{
-public static HttpListener listener;
-public static string url = "http://localhost:4000/";
-public static string pageData ="<p>User {0} is {1} to {2} {3}</p>";
-public static async Task HandleIncomingConnections()
-{
-// init Permit SDK once and use the same client for every request
-string clientToken = Environment.GetEnvironmentVariable("PERMIT_API_KEY");
-Permit permit = new Permit(clientToken, "http://localhost:7766");
-bool runServer = true;
-while (runServer)
-{
-HttpListenerContext ctx = await listener.GetContextAsync();
-HttpListenerResponse resp = ctx.Response;
+var builder = WebApplication.CreateBuilder(args);
 
-                // in a real app, you would typically decode the user id from a JWT token
-                UserKey user = new UserKey("{{USER_ID}}", "{{FIRST_NAME}}", "{{LAST_NAME}}", "{{EMAIL}}");
-                // After we created this user in the previous step, we also synced the user's identifier
-                // to permit.io servers with permit.write(permit.api.syncUser(user)). The user identifier
-                // can be anything (email, db id, etc) but must be unique for each user. Now that the
-                // user is synced, we can use its identifier to check permissions with 'permit.check()'.
-                bool permitted = await permit.Check(user.key, "{{ACTIONS}}", "{{RESOURCES}}");
-                if (permitted)
-                {
-                    await SendResponseAsync(resp, 200, String.Format(pageData, user.firstName + user.lastName, "Permitted", "{{ACTIONS}}", "{{RESOURCES}}"));
-                }
-                else
-                {
-                    await SendResponseAsync(resp, 403, String.Format(pageData, user.firstName + user.lastName, "NOT Permitted", "{{ACTIONS}}", "{{RESOURCES}}"));
-                }
-            }
-        }
-        public static async Task SendResponseAsync(HttpListenerResponse resp, int returnCode, string responseContent)
-        {
-            byte[] data = Encoding.UTF8.GetBytes(responseContent);
-            resp.StatusCode = returnCode;
-            await resp.OutputStream.WriteAsync(data, 0, data.Length);
-            resp.Close();
-        }
+// Create one client for the whole application. It reads PERMIT_API_KEY,
+// and PERMIT_PDP_URL if your PDP is not at http://localhost:7766.
+builder.Services.AddSingleton(services =>
+    Permit.FromEnvironment(services.GetRequiredService<ILoggerFactory>())
+);
+var app = builder.Build();
 
-        public static void Main(string[] args)
-        {
-            // Create a Http server and start listening for incoming connections
-            listener = new HttpListener();
-            listener.Prefixes.Add(url);
-            listener.Start();
-            Console.WriteLine("Listening for connections on {0}", url);
-            Task listenTask = HandleIncomingConnections();
-            listenTask.GetAwaiter().GetResult();
-            listener.Close();
-        }
+// Open http://localhost:4000 to see the result of the permission check
+app.MapGet("/", async (Permit permit, ILogger<Program> logger) =>
+{
+    // In a real app, take the key from the session that you authenticated
+    const string userKey = "{{USER_ID}}";
+    try
+    {
+        return await permit.CheckAsync(userKey, "{{ACTIONS}}", "{{RESOURCES}}")
+            ? Results.Text("{{USER_ID}} is PERMITTED to {{ACTIONS}} {{RESOURCES}}!")
+            : Results.Text(
+                "{{USER_ID}} is NOT PERMITTED to {{ACTIONS}} {{RESOURCES}}!",
+                statusCode: 403
+            );
     }
-}
+    catch (PermitException error)
+    {
+        // The check failed, so there is no decision: don't allow the action
+        logger.LogError(error, "The permission check failed");
+        return Results.Text("The permission check failed", statusCode: 503);
+    }
+});
+
+app.Run("http://localhost:4000");
