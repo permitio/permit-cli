@@ -2,6 +2,29 @@
 
 Published versions link to `@permitio/cli` on npm. Dates use UTC.
 
+## [0.4.1] - 2026-12-24
+
+### Changed
+
+- The Java example in `permit init` uses the Permit Java SDK 3.0.0, which requires Java 17
+  or later. The install step shows the `build.gradle` lines for the SDK and its Maven
+  repository, `https://maven.permit.io`.
+
+### Fixed
+
+- The Java install step includes the SDK version. Gradle could not resolve the line shown
+  by 0.4.0, which had none.
+- The Java example says `is NOT PERMITTED to` when a check is denied. The HTTP status was
+  already 403, but the text said `is PERMITTED to`.
+- The Java example starts for a user without an email address.
+- The .NET install step selects version 1.x of the `Permit` package, which the C# example uses.
+
+### Development
+
+- GitHub Actions compiles the C# example against the Permit SDK.
+- The release workflow retries npm downloads and can verify a published version again. See
+  [Releases](CONTRIBUTING.md#releases).
+
 ## [0.4.0] - 2026-12-21
 
 ### Breaking change
@@ -221,7 +244,8 @@ Upgrade Node.js on your machine and in CI before installing this release.
 - Published the initial `@permitio/cli` package with its manifest, README and license.
   The executable was missing from this package and first shipped in [0.1.1].
 
-[0.4.0]: https://github.com/permitio/permit-cli/pull/166
+[0.4.1]: https://www.npmjs.com/package/@permitio/cli/v/0.4.1
+[0.4.0]: https://www.npmjs.com/package/@permitio/cli/v/0.4.0
 [0.3.0]: https://www.npmjs.com/package/@permitio/cli/v/0.3.0
 [0.2.9]: https://www.npmjs.com/package/@permitio/cli/v/0.2.9
 [0.2.8]: https://www.npmjs.com/package/@permitio/cli/v/0.2.8
