@@ -810,6 +810,10 @@ Define resources, generate test users, and assign roles through a simple step-by
 
 Initialize the Permit policy wizard, which takes you through all the steps from configuring a policy to enforcing it in the application.
 
+At the end, it prints an application example for Node.js, Python, Java, Go, Ruby, PHP, .NET (C#),
+C++ or Erlang. The example checks one permission of the user that you created, and gives no access
+if the check is denied or fails.
+
 The generated application example reads `PERMIT_API_KEY` at runtime. Supply the key in the
 application environment to keep it out of your terminal output and source code.
 
