@@ -67,19 +67,32 @@ describe('Ruby onboarding example', () => {
 });
 
 describe('C# onboarding example', () => {
-  it('installs the SDK versions that the example is compiled with', () => {
+  const example = formatExample('example.cs', 'read', 'document');
+
+  it('installs the exact SDK version that the example is compiled with', () => {
     const project = readFileSync('OnboardingExample.csproj', 'utf8');
-    const [version] = /(?<=Include="Permit" Version=)"[^"]+"/u.exec(project) ?? [];
+    const [version] = /(?<=Include="Permit" Version=")\d+\.\d+\.\d+(?=")/u.exec(project) ?? [];
     expect(installationCommand.dotnet).toBe(`dotnet add package Permit --version ${version}`);
   });
 
   it('creates one client for all requests', () => {
-    const [start, loop, ...others] = formatExample('example.cs', 'read', 'document').split(
-      'while (',
-    );
+    const [start, handler, ...others] = example.split('app.MapGet(');
     expect(others).toEqual([]);
-    expect(start).toContain('new Permit(');
-    expect(loop).toContain('permit.Check(');
-    expect(loop).not.toContain('new Permit(');
+    expect(start).toContain('Permit.FromEnvironment(');
+    expect(handler).toContain('permit.CheckAsync(userKey, "read", "document")');
+    expect(handler).not.toContain('Permit.FromEnvironment(');
+  });
+
+  it('answers a denied check with 403 and a failed one with 503', () => {
+    const [allowed, denied, failed] = example.split(/ : Results|catch \(PermitException/u);
+    expect(allowed).toContain('Results.Text("user123 is PERMITTED to read document!")');
+    expect(denied).toContain('user123 is NOT PERMITTED to read document!');
+    expect(denied).toContain('statusCode: 403');
+    expect(failed).toContain('statusCode: 503');
+  });
+
+  it('fits into the box of the wizard', () => {
+    const longest = Math.max(...example.split('\n').map(line => line.length));
+    expect(longest).toBeLessThanOrEqual(76);
   });
 });
