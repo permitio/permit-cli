@@ -50,7 +50,8 @@ versions for seven days. The pre-commit hooks and CI use the same checks.
 `OnboardingExample.csproj` gives CodeQL the Permit SDK reference for
 `source/implement/example.cs`. Only this example check needs the .NET 10 SDK.
 After `pnpm build`, run `node scripts/check-dotnet-example.mjs` to compile the wizard's
-output without starting the sample server or contacting Permit.
+output and run it against a local server that stands in for the PDP. The check uses the ports
+4000 and 7766, and never contacts Permit.
 
 ### Slack messages
 

@@ -18,9 +18,9 @@ app.MapGet("/", async (Permit permit, ILogger<Program> logger) =>
     try
     {
         return await permit.CheckAsync(userKey, "{{ACTIONS}}", "{{RESOURCES}}")
-            ? Results.Text("{{USER_ID}} is PERMITTED to {{ACTIONS}} {{RESOURCES}}!")
+            ? Results.Text("{{USER_NAME}} is PERMITTED to {{ACTIONS}} {{RESOURCES}}!")
             : Results.Text(
-                "{{USER_ID}} is NOT PERMITTED to {{ACTIONS}} {{RESOURCES}}!",
+                "{{USER_NAME}} is NOT PERMITTED to {{ACTIONS}} {{RESOURCES}}!",
                 statusCode: 403
             );
     }

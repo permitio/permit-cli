@@ -32,6 +32,7 @@ Published versions link to `@permitio/cli` on npm. Dates use UTC.
 
 ### Development
 
+- GitHub Actions runs the C# example against a local server that stands in for the PDP.
 - The workflows post their Slack messages with a shared action.
 
 ## [0.4.1] - 2026-12-24
