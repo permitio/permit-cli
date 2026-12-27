@@ -10,30 +10,28 @@ Published versions link to `@permitio/cli` on npm. Dates use UTC.
 
 ### Changed
 
+- The C# example in `permit init` uses version 2.0.0 of the `Permit` package, which needs
+  .NET 10 or later.
+- The Ruby example in `permit init` uses version 1 of the Permit Ruby SDK. Its server listens
+  on 127.0.0.1 only.
 - The Go example uses version 2 of the Permit Go SDK. Version 1 is deprecated.
-- The Ruby example uses version 1 of the Permit Ruby SDK. The example of 0.4.1 stops at the start
-  with that version.
-- The C# example uses version 2.0.0 of the Permit .NET SDK, which needs .NET 10 or later. It is an
-  ASP.NET Core app with one client for all requests.
 - The Java install step selects version 3.1.0 of the Permit Java SDK.
-- All examples but the one for C++ are web servers, and answer only requests from the same
-  machine.
+- The examples for Node.js, Java and Go answer only requests from the same machine.
 - The install step and the example are printed without a frame, so that they can be copied.
 
 ### Fixed
 
 - The Go example answers 500 when the permission check fails. It answered 200 with an empty body.
 - The Node.js example answers a failed check with a short text in place of a stack trace, and its
-  install step includes `express`. The C# example answers 503 to a failed check in place of 403.
+  install step includes `express`.
 - Long lines of an example are no longer broken. The line breaks made the printed Python, Java and
   C# examples invalid.
 - A name with an apostrophe or another special character is shown as it is, and cannot change the
   code of an example. Before, `O'Neil` was printed as `O&#x27;Neil`.
-- The examples name a user without a first and last name by the key.
+- The examples show the key of a user who has no first and last name.
 
 ### Development
 
-- GitHub Actions runs the C# example against a local server that stands in for the PDP.
 - The workflows post their Slack messages with a shared action.
 
 ## [0.4.1] - 2026-12-24

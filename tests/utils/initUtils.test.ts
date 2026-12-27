@@ -18,6 +18,9 @@ const examples = [
 describe.each(examples)('%s', (file, quote) => {
   const literals = quote === '"' ? /"(?:[^"\\\n]|\\.)*"/gu : /'(?:[^'\\\n]|\\.)*'/gu;
 
+  /** The C# example shows the key of the user, and the others show the name. */
+  const shownAs = (name: string, key: string) => (file === 'example.cs' ? key : name);
+
   /** Splits an example into its code and the texts that its string literals stand for. */
   const read = (example: string) => ({
     code: example.replaceAll(literals, 'TEXT'),
@@ -30,8 +33,9 @@ describe.each(examples)('%s', (file, quote) => {
     const user = { userId: 'user123', firstName: 'Jane', lastName: 'Doe' };
     const { texts } = read(formatExample(file, 'read', 'document', user));
     expect(texts).toContain('user123');
-    expect(texts).toContain('Jane Doe is PERMITTED to read document!');
-    expect(texts).toContain('Jane Doe is NOT PERMITTED to read document!');
+    const shown = shownAs('Jane Doe', 'user123');
+    expect(texts).toContain(`${shown} is PERMITTED to read document!`);
+    expect(texts).toContain(`${shown} is NOT PERMITTED to read document!`);
   });
 
   it.each([
@@ -39,7 +43,8 @@ describe.each(examples)('%s', (file, quote) => {
     [{ lastName: 'Doe' }, 'Doe'],
     [{ firstName: '', lastName: ' ' }, 'user123'],
     [{}, 'user123'],
-  ])('names a user with %o by what there is', (names, shown) => {
+  ])('names a user with %o by what there is', (names, name) => {
+    const shown = shownAs(name, 'user123');
     const user = { userId: 'user123', ...names };
     const { texts } = read(formatExample(file, 'read', 'document', user));
     expect(texts).toContain(`${shown} is PERMITTED to read document!`);
@@ -78,7 +83,8 @@ describe.each(examples)('%s', (file, quote) => {
     const { code, texts } = read(example);
     expect(code).toBe(read(plain).code);
     expect(texts).toContain(value);
-    expect(texts).toContain(`${value} ${value} is PERMITTED to ${value} ${value}!`);
+    const shown = shownAs(`${value} ${value}`, value);
+    expect(texts).toContain(`${shown} is PERMITTED to ${value} ${value}!`);
   });
 
   it('keeps a line break or another control character of a name out of the code', () => {
@@ -89,7 +95,8 @@ describe.each(examples)('%s', (file, quote) => {
         lastName: 'Doe\u2028',
       }),
     );
-    expect(texts).toContain('Jane [31m Doe is PERMITTED to read document!');
+    const shown = shownAs('Jane [31m Doe', 'user123');
+    expect(texts).toContain(`${shown} is PERMITTED to read document!`);
   });
 
   it('fits on a terminal with 80 columns', () => {
