@@ -44,7 +44,8 @@ it('reports a refused proxy origin with a nonzero exit code when stdin is piped'
       { stdin: new PassThrough(), stdout, patchConsole: false },
     );
     try {
-      await vi.waitFor(() => expect(process.exitCode).toBe(1));
+      // Reading the file and sending all requests can take over a second on a busy machine.
+      await vi.waitFor(() => expect(process.exitCode).toBe(1), { timeout: 4000 });
       app.unmount();
       expect(stdout.read()?.toString()).toContain('New proxy origin');
     } finally {
