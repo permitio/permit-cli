@@ -10,10 +10,7 @@ Published versions link to `@permitio/cli` on npm. Dates use UTC.
 
 ### Changed
 
-- The C# example in `permit init` uses version 2.0.0 of the `Permit` package, which needs
-  .NET 10 or later.
-- The Ruby example in `permit init` uses version 1 of the Permit Ruby SDK. Its server listens
-  on 127.0.0.1 only.
+- The C# example shows the name of the user in place of the key.
 - The Go example uses version 2 of the Permit Go SDK. Version 1 is deprecated.
 - The Java install step selects version 3.1.0 of the Permit Java SDK.
 - The examples for Node.js, Java and Go answer only requests from the same machine.
@@ -24,8 +21,8 @@ Published versions link to `@permitio/cli` on npm. Dates use UTC.
 - The Go example answers 500 when the permission check fails. It answered 200 with an empty body.
 - The Node.js example answers a failed check with a short text in place of a stack trace, and its
   install step includes `express`.
-- Long lines of an example are no longer broken. The line breaks made the printed Python, Java and
-  C# examples invalid.
+- Long lines of an example are no longer broken. The line breaks made the printed Python and Java
+  examples invalid.
 - A name with an apostrophe or another special character is shown as it is, and cannot change the
   code of an example. Before, `O'Neil` was printed as `O&#x27;Neil`.
 - The examples show the key of a user who has no first and last name.
@@ -33,7 +30,15 @@ Published versions link to `@permitio/cli` on npm. Dates use UTC.
 ### Development
 
 - GitHub Actions runs the C# example against a local server that stands in for the PDP.
-- The workflows post their Slack messages with a shared action.
+
+## [0.4.2] - 2026-12-27
+
+### Changed
+
+- The C# example in `permit init` uses version 2.0.0 of the `Permit` package, which needs
+  .NET 10 or later.
+- The Ruby example in `permit init` uses version 1 of the Permit Ruby SDK. Its server listens
+  on 127.0.0.1 only.
 
 ## [0.4.1] - 2026-12-24
 
@@ -278,6 +283,7 @@ Upgrade Node.js on your machine and in CI before installing this release.
   The executable was missing from this package and first shipped in [0.1.1].
 
 [0.5.0]: https://www.npmjs.com/package/@permitio/cli/v/0.5.0
+[0.4.2]: https://www.npmjs.com/package/@permitio/cli/v/0.4.2
 [0.4.1]: https://www.npmjs.com/package/@permitio/cli/v/0.4.1
 [0.4.0]: https://www.npmjs.com/package/@permitio/cli/v/0.4.0
 [0.3.0]: https://www.npmjs.com/package/@permitio/cli/v/0.3.0
