@@ -43,6 +43,29 @@ describe('Java onboarding example', () => {
   });
 });
 
+describe('Ruby onboarding example', () => {
+  const example = formatExample('example.rb', 'read', 'document', {
+    userId: 'user123',
+    firstName: 'Jane',
+    lastName: 'Doe',
+  });
+
+  it('answers a denied check with NOT PERMITTED', () => {
+    const [allowed, denied] = example.split('  else\n');
+    expect(allowed).toContain("if permit.check('user123', 'read', 'document')");
+    expect(allowed).toContain('res.status = 200');
+    expect(allowed).toContain('Jane Doe is PERMITTED to read document!');
+    expect(denied).toContain('res.status = 403');
+    expect(denied).toContain('Jane Doe is NOT PERMITTED to read document!');
+  });
+
+  it('uses the client of the gem version it installs', () => {
+    expect(example).toContain("require 'permit-sdk'");
+    expect(example).toContain('Permit::Client.new(');
+    expect(installationCommand.ruby).toBe('gem install "permit-sdk:~> 1.0" webrick');
+  });
+});
+
 describe('C# onboarding example', () => {
   it('installs the SDK versions that the example is compiled with', () => {
     const project = readFileSync('OnboardingExample.csproj', 'utf8');

@@ -49,7 +49,7 @@ export function formatExample(
 export const installationCommand = {
   python: 'pip install permit fastapi "uvicorn[standard]"',
   node: 'npm install permitio',
-  ruby: 'gem install permit-sdk webrick',
+  ruby: 'gem install "permit-sdk:~> 1.0" webrick',
   java: `// add these lines to build.gradle to install the Permit.io Java SDK (Java 17 or later)
 repositories {
     mavenCentral()
