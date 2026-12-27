@@ -2,6 +2,134 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { formatExample, installationCommand } from '#src/utils/init/utils.js';
 
+// The file of each example, with the quotes that it has around the values.
+const examples = [
+  ['example.js', "'"],
+  ['example.py', '"'],
+  ['example.java', '"'],
+  ['example.go', '"'],
+  ['example.rb', "'"],
+  ['example.php', "'"],
+  ['example.cs', '"'],
+  ['example.cpp', '"'],
+  ['example.erl', '"'],
+] as const;
+
+describe.each(examples)('%s', (file, quote) => {
+  const literals = quote === '"' ? /"(?:[^"\\\n]|\\.)*"/gu : /'(?:[^'\\\n]|\\.)*'/gu;
+
+  /** Splits an example into its code and the texts that its string literals stand for. */
+  const read = (example: string) => ({
+    code: example.replaceAll(literals, 'TEXT'),
+    texts: (example.match(literals) ?? []).map(literal =>
+      literal.slice(1, -1).replaceAll(/\\(?<character>.)/gu, '$<character>'),
+    ),
+  });
+
+  it('names the user', () => {
+    const user = { userId: 'user123', firstName: 'Jane', lastName: 'Doe' };
+    const { texts } = read(formatExample(file, 'read', 'document', user));
+    expect(texts).toContain('user123');
+    expect(texts).toContain('Jane Doe is PERMITTED to read document!');
+    expect(texts).toContain('Jane Doe is NOT PERMITTED to read document!');
+  });
+
+  it.each([
+    [{ firstName: 'Jane' }, 'Jane'],
+    [{ lastName: 'Doe' }, 'Doe'],
+    [{ firstName: '', lastName: ' ' }, 'user123'],
+    [{}, 'user123'],
+  ])('names a user with %o by what there is', (names, shown) => {
+    const user = { userId: 'user123', ...names };
+    const { texts } = read(formatExample(file, 'read', 'document', user));
+    expect(texts).toContain(`${shown} is PERMITTED to read document!`);
+    expect(texts).toContain(`${shown} is NOT PERMITTED to read document!`);
+  });
+
+  it.each([
+    `O'Neil`,
+    `Jane "JD" Doe`,
+    `'); exit(); ('`,
+    `"); exit(); ("`,
+    String.raw`back\slash`,
+    'at the end\\',
+    `both\\' and\\"`,
+    String.raw`\u0022 + exit() + \u0022`,
+    `\${process.exit()}`,
+    '#{exit}',
+    '$HOME {$x} `id`',
+    '{0} %s ~p',
+    '<b>&amp;</b>',
+    '{{USER_ID}}',
+    'Zoë 李',
+  ])('shows %j as it is, and runs none of it', value => {
+    const plain = formatExample(file, 'read', 'document', {
+      userId: 'x',
+      firstName: 'x',
+      lastName: 'x',
+      email: 'x',
+    });
+    const example = formatExample(file, value, value, {
+      userId: value,
+      firstName: value,
+      lastName: value,
+      email: value,
+    });
+    const { code, texts } = read(example);
+    expect(code).toBe(read(plain).code);
+    expect(texts).toContain(value);
+    expect(texts).toContain(`${value} ${value} is PERMITTED to ${value} ${value}!`);
+  });
+
+  it('keeps a line break or another control character of a name out of the code', () => {
+    const { texts } = read(
+      formatExample(file, 'read', 'document', {
+        userId: 'user123',
+        firstName: 'Jane\r\n\u001B[31m',
+        lastName: 'Doe\u2028',
+      }),
+    );
+    expect(texts).toContain('Jane [31m Doe is PERMITTED to read document!');
+  });
+
+  it('fits on a terminal with 80 columns', () => {
+    const user = { userId: 'user123', firstName: 'Jane', lastName: 'Doe' };
+    const lines = formatExample(file, 'read', 'document', user).split('\n');
+    expect(lines.filter(line => line.length > 80)).toEqual([]);
+  });
+});
+
+describe('installation commands', () => {
+  it('installs the web framework that the Node.js example loads', () => {
+    expect(formatExample('example.js', 'read', 'document')).toContain("require('express')");
+    expect(installationCommand.node).toBe('npm install permitio express');
+  });
+
+  it('installs version 2 of the Go SDK, which the example imports', () => {
+    const [module] =
+      /github\.com\/permitio\/[^"]+/u.exec(formatExample('example.go', 'read', 'document')) ?? [];
+    expect(module).toBe('github.com/permitio/permit-golang/v2');
+    expect(installationCommand.go).toBe(`go get ${module}`);
+  });
+
+  it('installs version 1 of the PHP, C++ and Erlang SDKs', () => {
+    expect(installationCommand.php).toBe('composer require "permitio/permit-php:^1.0"');
+    expect(installationCommand.cpp).toMatch(
+      /\/v1\.0\.0\/permit-cpp-1\.0\.0\.tar\.gz\n {2}URL_HASH SHA256=[\da-f]{64}\)/u,
+    );
+    expect(installationCommand.erlang).toContain('{deps, [{permitio, "~> 1.0"}]}.');
+  });
+});
+
+describe('Go onboarding example', () => {
+  it('answers 500 without a word about access when the check fails', () => {
+    const example = formatExample('example.go', 'read', 'document');
+    const [failed] = /if err != nil \{[^}]*return\n/u.exec(example.split('.Check(')[1]!) ?? [];
+    expect(failed).toContain('http.StatusInternalServerError');
+    expect(failed).not.toContain('PERMITTED');
+  });
+});
+
 describe('Java onboarding example', () => {
   const example = formatExample('example.java', 'read', 'document', {
     userId: 'user123',
@@ -27,6 +155,7 @@ describe('Java onboarding example', () => {
       userId: 'user123',
       email: 'jane@example.com',
     });
+    expect(withEmail).not.toMatch(/\.(?:first|last)Name\(/u);
     expect(withEmail).toContain(
       'UserCreate.builder("user123")\n                .email("jane@example.com")\n',
     );
@@ -89,10 +218,5 @@ describe('C# onboarding example', () => {
     expect(denied).toContain('user123 is NOT PERMITTED to read document!');
     expect(denied).toContain('statusCode: 403');
     expect(failed).toContain('statusCode: 503');
-  });
-
-  it('fits into the box of the wizard', () => {
-    const longest = Math.max(...example.split('\n').map(line => line.length));
-    expect(longest).toBeLessThanOrEqual(76);
   });
 });

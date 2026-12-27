@@ -35,42 +35,50 @@ public class DemoApplication {
 {{#if EMAIL}}
                 .email("{{EMAIL}}")
 {{/if}}
+{{#if FIRST_NAME}}
                 .firstName("{{FIRST_NAME}}")
+{{/if}}
+{{#if LAST_NAME}}
                 .lastName("{{LAST_NAME}}")
+{{/if}}
                 .build()
         ).user();
 
         // you can use this api call to assign a role when a user first logs in
         // (UserRoleCreate is in the package io.permit.client.model)
-        // permit.users().assignRole(
-        //     user.key(), UserRoleCreate.builder("<ROLE KEY>").tenant("<TENANT KEY>").build());
+        // permit.users().assignRole(user.key(),
+        //     UserRoleCreate.builder("<ROLE KEY>")
+        //         .tenant("<TENANT KEY>").build());
     }
 
     @GetMapping("/")
     ResponseEntity<String> home() {
         // is 'user' allowed to do 'action' on 'resource'?
-        User user = User.of(this.user.key()); // the user *key* identifies the user in a check
+        // the user *key* identifies the user in a check
+        User user = User.of(this.user.key());
         String action = "{{ACTIONS}}";
         Resource resource = Resource.of("{{RESOURCES}}");
         // you can set a specific tenant for the permission check
         // resource = resource.inTenant("<TENANT KEY>");
 
         // to run a permission check, use permit.check()
-        // it throws a PermitException if it gets no decision, so access stays denied
+        // without a decision it throws an exception, and the app answers 500
         boolean permitted = permit.check(user, action, resource);
 
         if (permitted) {
             return ResponseEntity.status(HttpStatus.OK).body(
-                "{{FIRST_NAME}} {{LAST_NAME}} is PERMITTED to {{ACTIONS}} {{RESOURCES}}!"
+                "{{USER_NAME}} is PERMITTED to {{ACTIONS}} {{RESOURCES}}!"
             );
         } else {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
-                "{{FIRST_NAME}} {{LAST_NAME}} is NOT PERMITTED to {{ACTIONS}} {{RESOURCES}}!"
+                "{{USER_NAME}} is NOT PERMITTED to {{ACTIONS}} {{RESOURCES}}!"
             );
         }
     }
 
     public static void main(String[] args) {
+        // listen on this machine only
+        System.setProperty("server.address", "127.0.0.1");
         SpringApplication.run(DemoApplication.class, args);
     }
 }

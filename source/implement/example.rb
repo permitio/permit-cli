@@ -15,10 +15,10 @@ server.mount_proc '/' do |_, res|
   # A check that fails raises an error, and the app answers 500.
   if permit.check('{{USER_ID}}', '{{ACTIONS}}', '{{RESOURCES}}')
     res.status = 200
-    result = '{{FIRST_NAME}} {{LAST_NAME}} is PERMITTED to {{ACTIONS}} {{RESOURCES}}!'
+    result = '{{USER_NAME}} is PERMITTED to {{ACTIONS}} {{RESOURCES}}!'
   else
     res.status = 403
-    result = '{{FIRST_NAME}} {{LAST_NAME}} is NOT PERMITTED to {{ACTIONS}} {{RESOURCES}}!'
+    result = '{{USER_NAME}} is NOT PERMITTED to {{ACTIONS}} {{RESOURCES}}!'
   end
   res.body = JSON.generate(result: result)
 end
