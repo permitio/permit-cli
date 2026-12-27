@@ -1,24 +1,27 @@
+require 'permit-sdk'
+require 'json'
 require 'webrick'
-require 'permit'
 
-permit = Permit.new(ENV.fetch("PERMIT_API_KEY"), "http://localhost:7766")
+permit = Permit::Client.new(
+  api_key: ENV.fetch('PERMIT_API_KEY'),
+  pdp_url: 'http://localhost:7766'
+)
 
-server = WEBrick::HTTPServer.new(Port: 4000)
+server = WEBrick::HTTPServer.new(BindAddress: '127.0.0.1', Port: 4000)
 
-server.mount_proc '/' do |*, res|
-res['Content-Type'] = 'application/json'
+server.mount_proc '/' do |_, res|
+  res['Content-Type'] = 'application/json'
 
-    permitted = permit.check("{{USER_ID}}", "{{ACTIONS}}", "{{RESOURCES}}")
-    if permitted
-        res.status = 200
-        res.body = { result: "{{FIRST_NAME}} {{LAST_NAME}} is PERMITTED to {{ACTIONS}} {{RESOURCES}}!" }.to_json
-    next
-    end
+  # A check that fails raises an error, and the app answers 500.
+  if permit.check('{{USER_ID}}', '{{ACTIONS}}', '{{RESOURCES}}')
+    res.status = 200
+    result = '{{FIRST_NAME}} {{LAST_NAME}} is PERMITTED to {{ACTIONS}} {{RESOURCES}}!'
+  else
     res.status = 403
-    res.body = { result: "{{FIRST_NAME}} {{LAST_NAME}} is NOT PERMITTED to {{ACTIONS}} {{RESOURCES}}!" }.to_json
-
+    result = '{{FIRST_NAME}} {{LAST_NAME}} is NOT PERMITTED to {{ACTIONS}} {{RESOURCES}}!'
+  end
+  res.body = JSON.generate(result: result)
 end
 
-trap 'INT' do server.shutdown end
-
+trap('INT') { server.shutdown }
 server.start
