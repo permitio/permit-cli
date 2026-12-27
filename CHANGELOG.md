@@ -2,12 +2,14 @@
 
 Published versions link to `@permitio/cli` on npm. Dates use UTC.
 
-## Unreleased
+## [0.4.2] - 2026-12-27
 
 ### Changed
 
 - The C# example in `permit init` uses version 2.0.0 of the `Permit` package, which needs
   .NET 10 or later.
+- The Ruby example in `permit init` uses version 1 of the Permit Ruby SDK. Its server listens
+  on 127.0.0.1 only.
 
 ## [0.4.1] - 2026-12-24
 
@@ -251,6 +253,7 @@ Upgrade Node.js on your machine and in CI before installing this release.
 - Published the initial `@permitio/cli` package with its manifest, README and license.
   The executable was missing from this package and first shipped in [0.1.1].
 
+[0.4.2]: https://www.npmjs.com/package/@permitio/cli/v/0.4.2
 [0.4.1]: https://www.npmjs.com/package/@permitio/cli/v/0.4.1
 [0.4.0]: https://www.npmjs.com/package/@permitio/cli/v/0.4.0
 [0.3.0]: https://www.npmjs.com/package/@permitio/cli/v/0.3.0
