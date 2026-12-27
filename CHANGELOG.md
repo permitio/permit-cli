@@ -2,6 +2,13 @@
 
 Published versions link to `@permitio/cli` on npm. Dates use UTC.
 
+## Unreleased
+
+### Changed
+
+- The C# example in `permit init` uses version 2.0.0 of the `Permit` package, which needs
+  .NET 10 or later.
+
 ## [0.4.1] - 2026-12-24
 
 ### Changed
