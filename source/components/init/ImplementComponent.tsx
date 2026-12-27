@@ -17,18 +17,40 @@ interface Props {
   onError: (error: string) => void;
 }
 
-const getLanguageKey = (filename: string): string => {
-  if (filename.endsWith('.js')) return 'node';
-  if (filename.endsWith('.py')) return 'python';
-  if (filename.endsWith('.rb')) return 'ruby';
-  if (filename.endsWith('.java')) return 'java';
-  if (filename.endsWith('.cs')) return 'dotnet';
-  if (filename.endsWith('.go')) return 'go';
-  return 'node'; // Default
-};
+const toItem = (label: string, file: string, installation: string) => ({
+  key: file,
+  label,
+  value: { file, installation },
+});
+
+const languages = [
+  toItem('Node.js', 'example.js', installationCommand.node),
+  toItem('Python', 'example.py', installationCommand.python),
+  toItem('Java', 'example.java', installationCommand.java),
+  toItem('Go', 'example.go', installationCommand.go),
+  toItem('Ruby', 'example.rb', installationCommand.ruby),
+  toItem('PHP', 'example.php', installationCommand.php),
+  toItem('.NET (C#)', 'example.cs', installationCommand.dotnet),
+  toItem('C++', 'example.cpp', installationCommand.cpp),
+  toItem('Erlang', 'example.erl', installationCommand.erlang),
+] as const;
+
+/**
+ * Shows text that the user copies. It has no frame, and is as wide as its longest line, because
+ * Ink breaks a line that is too long, and a broken line changes the code.
+ */
+function Copyable({ text }: { text: string }) {
+  // A character takes at most two columns.
+  const width = 2 * Math.max(...text.split('\n').map(line => line.length));
+  return (
+    <Box marginY={1} width={width}>
+      <Text>{text}</Text>
+    </Box>
+  );
+}
 
 export default function ImplementComponent({ action, resource, user, onComplete, onError }: Props) {
-  const [language, setLanguage] = useState<string>('example.js');
+  const [language, setLanguage] = useState(languages[0].value);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<'initial' | 'done' | 'error' | 'processing'>('initial');
   const [implementCode, setImplementCode] = useState<string | null>(null);
@@ -36,7 +58,7 @@ export default function ImplementComponent({ action, resource, user, onComplete,
   useEffect(() => {
     if (step === 'processing') {
       try {
-        setImplementCode(formatExample(language, action, resource, user));
+        setImplementCode(formatExample(language.file, action, resource, user));
         setStep('done');
       } catch (error_) {
         const errorMessage = error_ instanceof Error ? error_.message : String(error_);
@@ -53,32 +75,7 @@ export default function ImplementComponent({ action, resource, user, onComplete,
         <Text>Implementation Example </Text>
         <Text>Select a Language</Text>
         <SelectInput
-          items={[
-            {
-              label: 'Node.js',
-              value: 'example.js',
-            },
-            {
-              label: 'Python',
-              value: 'example.py',
-            },
-            {
-              label: 'Java',
-              value: 'example.java',
-            },
-            {
-              label: 'Go',
-              value: 'example.go',
-            },
-            {
-              label: 'Ruby',
-              value: 'example.rb',
-            },
-            {
-              label: '.NET (C#)',
-              value: 'example.cs',
-            },
-          ]}
+          items={[...languages]}
           onSelect={item => {
             setLanguage(item.value);
             setStep('processing');
@@ -99,30 +96,23 @@ export default function ImplementComponent({ action, resource, user, onComplete,
   }
 
   if (step === 'done' && implementCode) {
-    const langKey = getLanguageKey(language);
-    const installCmd = installationCommand[langKey as keyof typeof installationCommand] || '';
-
     return (
       <Box flexDirection="column">
-        <Text bold>Implementation Example ({language}):</Text>
-        <Box marginY={1}>
+        <Text bold>Implementation Example ({language.file}):</Text>
+        <Box marginTop={1}>
           <Text bold color="yellow">
             Installation:
           </Text>
-          <Box borderStyle="round" padding={1}>
-            <Text>{installCmd}</Text>
-          </Box>
         </Box>
+        <Copyable text={language.installation} />
 
         <Text>Set PERMIT_API_KEY in the application environment before running this example.</Text>
-        <Box marginY={1}>
+        <Box marginTop={1}>
           <Text bold color="yellow">
             Code Sample:
           </Text>
-          <Box borderStyle="round" padding={1} flexDirection={'column'} width={80}>
-            <Text wrap="wrap">{implementCode}</Text>
-          </Box>
         </Box>
+        <Copyable text={implementCode} />
 
         <Box marginTop={1}>
           <SelectInput

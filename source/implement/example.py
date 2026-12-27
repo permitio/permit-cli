@@ -1,31 +1,25 @@
+# Save this as example.py, and start it with: uvicorn example:app
 import os
 
-from permit import Permit
-from fastapi import FastAPI, status, HTTPException
+from fastapi import FastAPI
 from fastapi.responses import JSONResponse
+from permit import Permit
 
 app = FastAPI()
 
 permit = Permit(
-    pdp="http://localhost:7766",  
+    pdp="http://localhost:7766",
     token=os.environ["PERMIT_API_KEY"],
 )
 
-user = {
-    "id": "{{USER_ID}}",
-    "firstName": "{{FIRST_NAME}}",
-    "lastName": "{{LAST_NAME}}",
-    "email": "{{EMAIL}}",
-}  
 
 @app.get("/")
-async def check_permissions():  
-    permitted = await permit.check(user["id"], "{{ACTIONS}}", "{{RESOURCES}}")
-    if not permitted:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={
-            "result": f"{user.get('firstName')} {user.get('lastName')} is NOT PERMITTED to {{ACTIONS}} {{RESOURCES}}!"
-        })
-
-    return JSONResponse(status_code=status.HTTP_200_OK, content={
-        "result": f"{user.get('firstName')} {user.get('lastName')} is PERMITTED to {{ACTIONS}} {{RESOURCES}}!"
-    })
+async def check_permissions():
+    # A check that fails raises an error, and the app answers 500.
+    if await permit.check("{{USER_ID}}", "{{ACTIONS}}", "{{RESOURCES}}"):
+        status = 200
+        result = "{{USER_NAME}} is PERMITTED to {{ACTIONS}} {{RESOURCES}}!"
+    else:
+        status = 403
+        result = "{{USER_NAME}} is NOT PERMITTED to {{ACTIONS}} {{RESOURCES}}!"
+    return JSONResponse({"result": result}, status_code=status)
