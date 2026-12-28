@@ -12,9 +12,17 @@ interface Derivation {
   linkedBy: string;
 }
 
+interface Conditions {
+  role: string;
+  resource: string;
+  dependencies: string[];
+}
+
 export class RoleDerivationGenerator implements HCLGenerator {
   name = 'role derivation';
-  private readonly template = hclTemplate<{ derivations: Derivation[] }>('role-derivation.hcl');
+  private readonly template = hclTemplate<{ derivations: Derivation[]; conditions: Conditions[] }>(
+    'role-derivation.hcl',
+  );
   private relationIdMap: ReadonlyMap<string, string> = new Map();
   private roleIdMap: ReadonlyMap<string, string> = new Map();
 
@@ -34,11 +42,11 @@ export class RoleDerivationGenerator implements HCLGenerator {
   private resolve(
     grant: components['schemas']['DerivedRoleRuleRead'],
     resourceKey: string,
-    targetRole: string,
+    target: components['schemas']['ResourceRoleRead'],
   ): Derivation | undefined {
     const { on_resource: source, linked_by_relation: relation, role: sourceRole } = grant;
     const from = `${source}:${sourceRole}`;
-    const to = `${resourceKey}:${targetRole}`;
+    const to = `${resourceKey}:${target.key}`;
     const role = this.roleIdMap.get(from);
     const toRole = this.roleIdMap.get(to);
     if (!role || !toRole) {
@@ -50,8 +58,19 @@ export class RoleDerivationGenerator implements HCLGenerator {
       this.warningCollector.addWarning(`Unresolved relation "${relation}" from ${from} to ${to}.`);
       return;
     }
+    // The provider sets this once per derived role, which covers all its rules.
+    if (
+      grant.when?.no_direct_roles_on_object &&
+      !target.granted_to?.when?.no_direct_roles_on_object
+    ) {
+      this.warningCollector.addWarning(
+        `Cannot export no_direct_roles_on_object of the rule from ${from} to ${to} ` +
+          `by relation "${relation}". Terraform can only set it for the whole role.`,
+      );
+      return;
+    }
     return {
-      label: createSafeId(source, sourceRole, relation, resourceKey, targetRole),
+      label: createSafeId(source, sourceRole, relation, resourceKey, target.key),
       role,
       onResource: createSafeId(source),
       toRole,
@@ -62,15 +81,24 @@ export class RoleDerivationGenerator implements HCLGenerator {
 
   async generateHCL(): Promise<string> {
     const derivations = new Map<string, Derivation>();
+    const conditions: Conditions[] = [];
     try {
       const resources = await this.permit.api.resources.list();
       for (const { key: resourceKey } of resources.filter(row => row.key && row.key !== '__user')) {
         try {
           const roles = await this.permit.api.resourceRoles.list({ resourceKey });
           for (const role of roles) {
-            for (const grant of role.granted_to?.users_with_role ?? []) {
-              const row = this.resolve(grant, resourceKey, role.key);
-              if (row) derivations.set(row.label, row);
+            const rows = (role.granted_to?.users_with_role ?? []).flatMap(
+              grant => this.resolve(grant, resourceKey, role) ?? [],
+            );
+            for (const row of rows) derivations.set(row.label, row);
+            const [first] = rows;
+            if (first && role.granted_to?.when?.no_direct_roles_on_object) {
+              conditions.push({
+                role: first.toRole,
+                resource: first.resource,
+                dependencies: [...new Set(rows.map(row => row.label))],
+              });
             }
           }
         } catch (error) {
@@ -83,6 +111,6 @@ export class RoleDerivationGenerator implements HCLGenerator {
       this.warningCollector.addWarning(`Failed to fetch resources: ${error}`);
     }
     if (derivations.size === 0) return '';
-    return `\n# Role Derivations\n${this.template({ derivations: [...derivations.values()] })}`;
+    return `\n# Role Derivations\n${this.template({ derivations: [...derivations.values()], conditions })}`;
   }
 }
