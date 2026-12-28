@@ -431,6 +431,10 @@ The export covers resources, actions, action groups, roles (including default ro
 relations, derived roles, user attributes, condition sets and policy grants. If a request
 fails or references cannot be resolved, the CLI stops before writing the file.
 
+A derived role with `no_direct_roles_on_object` is exported with a
+`permitio_role_derivation_conditions` resource. The provider sets this for a whole role, so
+the CLI also stops if only a single rule of a derived role sets it.
+
 The generated configuration pins the official
 [`permitio/permit-io` provider](https://registry.terraform.io/providers/permitio/permit-io/1.2.0/docs)
 to `1.2.0` and declares a sensitive `PERMIT_API_KEY` input variable. Export does not run

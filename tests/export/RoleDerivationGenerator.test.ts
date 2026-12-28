@@ -45,6 +45,46 @@ const createMockPermit = ({
   },
 });
 
+const grant = (relation: string, restricted = false) => ({
+  role: 'manager',
+  on_resource: 'folder',
+  linked_by_relation: relation,
+  when: { no_direct_roles_on_object: restricted },
+});
+
+const derivedRole = (key: string, restricted: boolean, rules: ReturnType<typeof grant>[]) => ({
+  id: `${key}-id`,
+  key,
+  name: key,
+  granted_to: {
+    id: `${key}-derivation-id`,
+    when: { no_direct_roles_on_object: restricted },
+    users_with_role: rules,
+  },
+});
+
+const exportRoles = async (...resourceRoles: ReturnType<typeof derivedRole>[]) => {
+  const warnings = createWarningCollector();
+  const generator = new RoleDerivationGenerator(
+    createMockPermit({ resources: [{ id: 'res1', key: 'document' }], resourceRoles }),
+    warnings,
+  );
+  generator.setRoleIdMap(
+    new Map([
+      ['folder:manager', 'manager'],
+      ['document:editor', 'document__editor'],
+      ['document:viewer', 'viewer'],
+    ]),
+  );
+  generator.setRelationIdMap(
+    new Map([
+      ['folder:parent:document', 'folder__parent__document'],
+      ['folder:owner:document', 'folder__owner__document'],
+    ]),
+  );
+  return { hcl: await generator.generateHCL(), warnings: warnings.getWarnings() };
+};
+
 describe('RoleDerivationGenerator', () => {
   it('generates valid HCL for role derivations', async () => {
     const mockPermit = createMockPermit({
@@ -86,6 +126,71 @@ describe('RoleDerivationGenerator', () => {
     expect(hcl).toContain('resource "permitio_role_derivation"');
     expect(hcl).toContain('resource    = permitio_resource.document.key');
     expect(hcl).toContain('role        = permitio_role.document_user.key');
+  });
+
+  describe('no_direct_roles_on_object', () => {
+    it('is exported once for the role that sets it, after all its derivations', async () => {
+      const { hcl, warnings } = await exportRoles(
+        derivedRole('editor', true, [grant('parent'), grant('owner')]),
+        derivedRole('viewer', false, [grant('parent')]),
+      );
+
+      expect(hcl).toContain(`
+resource "permitio_role_derivation_conditions" "document__editor" {
+  resource                  = permitio_resource.document.key
+  role                      = permitio_role.document__editor.key
+  no_direct_roles_on_object = true
+  depends_on                = [permitio_role_derivation.folder__manager__parent__document__editor, permitio_role_derivation.folder__manager__owner__document__editor]
+}
+`);
+      expect(hcl.match(/resource "permitio_role_derivation" /gu)).toHaveLength(3);
+      expect(hcl.match(/resource "permitio_role_derivation_conditions" /gu)).toHaveLength(1);
+      expect(warnings).toEqual([]);
+    });
+
+    it('leaves the export unchanged when it is not set', async () => {
+      const { hcl, warnings } = await exportRoles(derivedRole('viewer', false, [grant('parent')]));
+
+      expect(hcl).toBe(`
+# Role Derivations
+resource "permitio_role_derivation" "folder__manager__parent__document__viewer" {
+  role        = permitio_role.manager.key
+  on_resource = permitio_resource.folder.key
+  to_role     = permitio_role.viewer.key
+  resource    = permitio_resource.document.key
+  linked_by   = permitio_relation.folder__parent__document.key
+}
+`);
+      expect(warnings).toEqual([]);
+    });
+
+    it('is not exported for a role without derivations', async () => {
+      const { hcl, warnings } = await exportRoles(derivedRole('editor', true, []));
+
+      expect(hcl).toBe('');
+      expect(warnings).toEqual([]);
+    });
+
+    it('warns when only a single rule sets it', async () => {
+      const { hcl, warnings } = await exportRoles(
+        derivedRole('editor', false, [grant('parent', true), grant('owner')]),
+      );
+
+      expect(hcl).not.toContain('no_direct_roles_on_object');
+      expect(warnings).toEqual([
+        'Cannot export no_direct_roles_on_object of the rule from folder:manager to ' +
+          'document:editor by relation "parent". Terraform can only set it for the whole role.',
+      ]);
+    });
+
+    it('covers a rule that sets it when the role sets it too', async () => {
+      const { hcl, warnings } = await exportRoles(
+        derivedRole('editor', true, [grant('parent', true)]),
+      );
+
+      expect(hcl).toContain('no_direct_roles_on_object = true');
+      expect(warnings).toEqual([]);
+    });
   });
 
   it('handles resources with missing keys', async () => {
