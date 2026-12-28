@@ -51,7 +51,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@j178/prek": "0.6.1",
+    "@j178/prek": "0.6.2",
     "@types/cli-table": "0.3.4",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
